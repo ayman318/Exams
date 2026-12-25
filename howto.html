@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<title>إضافة أسئلة جديدة · بنك أسئلة التمريض</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav">
+    <a href="/">الاختبار</a>
+    <a href="leaderboard">المتصدرين</a>
+    <a href="stats">الإحصائيات</a>
+  </nav>
+
+  <div style="margin-bottom:14px">
+    <span class="badge">بدون كود</span>
+    <h1>إضافة أسئلة جديدة</h1>
+    <p class="muted small" style="margin:0">الأسئلة الجديدة بتتبعت للبوت على تيليجرام، وبعد ثانية بتنزل في الموقع جوه مادة، تحت مصدر «الأسئلة الجديدة».</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">الطريقة في ٣ خطوات</div>
+    <ol style="margin:0;padding-inline-start:20px">
+      <li>افتح البوت بتاعك على تيليجرام وابعت <code>/help</code> وهيبعتلك الصيغة.</li>
+      <li>انسخ الأسئلة بالشكل اللي تحت وابعتهم للبوت رسالة واحدة.</li>
+      <li>البوت هيرد عليك: «اتقبل كذا سؤال» وأرقامهم واسم المادة. افتح الموقع هتلاقيهم في مصدر <b>الأسئلة الجديدة</b> جوه المادة دي.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <div class="card-title">الصيغة <button class="pill n" id="copy" style="cursor:pointer;border:1px solid var(--line);background:var(--bg)">انسخ المثال</button></div>
+<pre id="tpl"># Sampling
+
+Q: The sample is a subset of the population.
+ANS: صح
+WHY: العينة جزء من المجتمع.
+
+Q: Which method selects every tenth case?
+A) Simple random
+B) Systematic
+C) Quota
+D) Convenience
+ANS: B
+WHY: بيختار كل عاشر فرد.
+
+Q: اذكر خطوات العملية البحثية
+ANS: عدّد
+MODEL: تحديد المشكلة | مراجعة الأدبيات | صياغة الأهداف</pre>
+  </div>
+
+  <div class="card">
+    <div class="card-title">كل سطر معناه إيه</div>
+    <div class="row"><div class="who"><b><code>@ Pharmacology</code></b><span>سطر المادة (اختياري): لو عايز الدفعة دي تروح لمادة معينة. لو مش مكتوب، بتنزل في المادة الحالية. ولو المادة مش موجودة، البوت بيعملها.</span></div></div>
+    <div class="row"><div class="who"><b><code># Sampling</code></b><span>سطر المحاضرة: كل اللي بعده بيتحط تحتها. يتكتب مرة واحدة فوق، وينفع بالعربي <code># المحاضرة العاشرة</code>.</span></div></div>
+    <div class="row"><div class="who"><b>Q: نص السؤال</b><span>سطر واحد. لو طويل، كمّل في السطر اللي بعده عادي.</span></div></div>
+    <div class="row"><div class="who"><b>A) B) C) D)</b><span>الاختيارات، لأسئلة الاختيار من متعدد بس.</span></div></div>
+    <div class="row"><div class="who"><b>ANS: B</b><span>الإجابة الصح: حرف الاختيار، أو <code>صح</code> / <code>خطأ</code> لأسئلة صح وخطأ.</span></div></div>
+    <div class="row"><div class="who"><b>WHY: الشرح</b><span>اختياري، بيظهر للطالب في «مراجعة الغلط».</span></div></div>
+    <div class="row"><div class="who"><b>MODEL: نص | نص</b><span>لسؤال العدّد: الإجابة النموذجية مفصولة بـ <code>|</code>.</span></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">ينفع بالعربي كمان</div>
+    <p class="small muted" style="margin:0 0 8px">نفس الصيغة، بدل الحروف الإنجليزية:</p>
+    <pre>س: العينة جزء من المجتمع.
+الإجابة: صح
+شرح: العينة بتتختار من المجتمع.</pre>
+  </div>
+
+  <div class="card">
+    <div class="card-title">مواد جديدة</div>
+    <p class="small muted" style="margin:0 0 10px">كل الأسئلة بتنزل جوه مادة. المادة الأولى Scientific Research جاهزة، وأي مادة تانية بتعملها من البوت في سطر:</p>
+    <div class="row"><div class="who"><b><code>/subject Pharmacology</code></b><span>بتعمل مادة جديدة بالاسم ده (أو تختارها لو موجودة) وبتخليها هي اللي شغالة عليه.</span></div></div>
+    <div class="row"><div class="who"><b><code>/subjects</code></b><span>بتشوف كل المواد بأرقامها وكل واحدة فيها كام سؤال.</span></div></div>
+    <div class="row"><div class="who"><b><code>/use s2</code></b><span>بتغيّر المادة اللي الأسئلة هتنزل فيها من غير ما تعمل جديدة.</span></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">ملف جاهز؟</div>
+    <p class="small muted" style="margin:0">ابعت للبوت ملف <code>.txt</code> أو <code>.json</code> بنفس الصيغة، وهو هيقراه كله مرة واحدة. مفيد لو عندك محاضرة كاملة بأسئلتها.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">أوامر البوت</div>
+    <div class="row"><div class="who"><b><code>/help</code></b><span>الصيغة والمساعدة</span></div></div>
+    <div class="row"><div class="who"><b><code>/list</code></b><span>آخر الأسئلة اللي اتقبلت بأرقامها</span></div></div>
+    <div class="row"><div class="who"><b><code>/del 5003</code></b><span>تحذف سؤال برقمه (لو غلطت في واحد)</span></div></div>
+    <div class="row"><div class="who"><b><code>/undo</code></b><span>تلغي آخر دفعة كاملة</span></div></div>
+    <div class="row"><div class="who"><b><code>/lecture Sampling</code></b><span>تحدد المحاضرة الحالية</span></div></div>
+  </div>
+
+  <a class="btn" href="/">ارجع للاختبار</a>
+  <p class="foot">الأسئلة المضافة بتظهر لكل الناس اللي بتحل، ومش بتأثر على البنك الأصلي.</p>
+</div>
+
+<script>
+document.getElementById('copy').onclick = () => {
+  const text = document.getElementById('tpl').textContent;
+  const btn = document.getElementById('copy');
+  const done = () => { btn.textContent = 'اتنسخ ✓'; setTimeout(() => { btn.textContent = 'انسخ المثال'; }, 1600); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(() => {});
+  } else {
+    const r = document.createRange();
+    r.selectNodeContents(document.getElementById('tpl'));
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(r);
+    try{ document.execCommand('copy'); done(); }catch(e){}
+  }
+};
+</script>
+</body>
+</html>

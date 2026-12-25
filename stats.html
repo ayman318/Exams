@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<title>الإحصائيات · بنك أسئلة التمريض</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav">
+    <a href="/">الاختبار</a>
+    <a href="leaderboard">المتصدرين</a>
+    <a href="stats" class="on">الإحصائيات</a>
+  </nav>
+
+  <div style="margin-bottom:14px">
+    <span class="badge">أصعب الأسئلة والمحاضرات</span>
+    <h1>الإحصائيات</h1>
+    <p class="muted small" style="margin:0">الأرقام دي بتتجمع من كل اللي بيحلوا على الموقع: كل سؤال اتحل كام مرة واتغلط كام مرة.</p>
+  </div>
+
+  <div class="card hidden" id="subs-card">
+    <div class="card-title">المادة</div>
+    <div class="chips" id="subs" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+  </div>
+
+  <div class="card">
+    <div class="kpis">
+      <div class="kpi"><b id="k-att">—</b><span>محاولة مكتملة</span></div>
+      <div class="kpi"><b id="k-q">—</b><span>سؤال اتجاوب</span></div>
+      <div class="kpi"><b id="k-hard">—</b><span>أصعب محاضرة</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">أصعب المحاضرات <span class="cap">نسبة الغلط</span></div>
+    <div id="lects"><div class="empty">بجيب الأرقام…</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">أسئلة الناس بتغلط فيها <span class="cap">أعلى 15</span></div>
+    <div id="qs"><div class="empty">بجيب الأرقام…</div></div>
+  </div>
+
+  <a class="btn ghost" href="/">ارجع للاختبار</a>
+  <p class="foot">السؤال بيدخل الحساب بعد ٣ إجابات على الأقل، عشان رقم واحد ميحكمش على سؤال.</p>
+</div>
+
+<script src="questions.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const BY = {};
+(window.BANK || []).forEach(q => { BY[q.i] = q; });
+const SUBJECTS = window.SUBJECTS || [{ id:'s1', name:'Scientific Research' }];
+const MIN = 3;
+
+let subject = new URLSearchParams(location.search).get('subject') || 'all';
+let subjects = [];
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pctOf = (w, s) => s > 0 ? Math.round(w / s * 100) : 0;
+const cls = p => p >= 60 ? 'hi' : p >= 35 ? 'mid' : '';
+
+function emptyCard(el, title, msg){
+  el.innerHTML = '<div class="empty"><b>' + esc(title) + '</b>' + esc(msg) + '</div>';
+}
+
+function buildSubs(){
+  const card = $('subs-card');
+  if(subjects.length <= 1){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  const box = $('subs');
+  box.innerHTML = '';
+  const items = [{ id:'all', name:'كل المواد' }].concat(subjects);
+  items.forEach(s => {
+    const b = document.createElement('button');
+    const on = subject === s.id;
+    b.textContent = s.name;
+    b.style.cssText = 'font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:8px 14px;cursor:pointer;' +
+      (on ? 'background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)'
+          : 'background:transparent;color:var(--ink);border:1px solid var(--line)');
+    b.onclick = () => {
+      if(subject === s.id) return;
+      subject = s.id;
+      const u = new URL(location.href);
+      if(s.id === 'all') u.searchParams.delete('subject'); else u.searchParams.set('subject', s.id);
+      history.replaceState(null, '', u);
+      buildSubs(); load();
+    };
+    box.appendChild(b);
+  });
+}
+
+function load(){
+  emptyCard($('lects'), 'بجيب الأرقام', 'لحظة…');
+  fetch('/api/stats?subject=' + encodeURIComponent(subject), { headers: { 'Accept': 'application/json' } })
+    .then(r => r.json())
+    .then(j => {
+      if(!j || j.ok !== true){
+        const msg = (j && j.error === 'no_store')
+          ? 'الإحصائيات محتاجة تخزين واحد على Vercel. لحد ما يتظبط، الاختبار شغال عادي.'
+          : 'حصلت مشكلة وأنا بجيب الأرقام. جرّب تحديث الصفحة.';
+        emptyCard($('lects'), 'الإحصائيات مش متظبطة لسه', msg);
+        emptyCard($('qs'), 'الإحصائيات مش متظبطة لسه', msg);
+        return;
+      }
+
+      subjects = j.subjects || [];
+      if(subject !== 'all' && !subjects.some(s => s.id === subject)) subject = 'all';
+      buildSubs();
+
+      const lects = Object.keys(j.lectures || {}).map(name => {
+        const v = j.lectures[name];
+        return { name: name, s: Number(v.s || 0), w: Number(v.w || 0), p: pctOf(v.w, v.s) };
+      }).filter(x => x.s >= MIN).sort((a, b) => b.p - a.p || b.s - a.s);
+
+      const qs = Object.keys(j.questions || {}).map(id => {
+        const v = j.questions[id];
+        const q = BY[id];
+        return { id: Number(id), s: Number(v.s || 0), w: Number(v.w || 0), p: pctOf(v.w, v.s), q: q };
+      }).filter(x => x.s >= MIN).sort((a, b) => b.p - a.p || b.w - a.w).slice(0, 15);
+
+      const answered = Object.keys(j.questions || {}).reduce((a, k) => a + Number(j.questions[k].s || 0), 0);
+      $('k-att').textContent = j.attempts || 0;
+      $('k-q').textContent = answered;
+
+      const hardEl = $('k-hard');
+      if(lects.length){
+        hardEl.textContent = lects[0].name;
+        hardEl.style.fontSize = '15px';
+        hardEl.style.lineHeight = '1.35';
+        if(hardEl.nextElementSibling) hardEl.nextElementSibling.textContent = 'أصعب محاضرة · ' + lects[0].p + '% غلط';
+      } else {
+        hardEl.textContent = '—';
+      }
+
+      if(!lects.length){
+        emptyCard($('lects'), 'لسه مفيش بيانات كفاية', 'محتاجين ' + MIN + ' إجابات على الأقل لكل محاضرة.');
+      } else {
+        $('lects').innerHTML = '<div class="bars">' + lects.slice(0, 10).map(x =>
+          '<div class="brow">'
+          + '<div class="bl"><b>' + esc(x.name) + '</b><span>' + x.p + '% غلط · ' + x.s + ' إجابة</span></div>'
+          + '<div class="track"><i class="' + cls(x.p) + '" style="width:' + Math.max(2, x.p) + '%"></i></div>'
+          + '</div>').join('') + '</div>';
+      }
+
+      if(!qs.length){
+        emptyCard($('qs'), 'لسه مفيش أسئلة واضحة', 'محتاجين ' + MIN + ' إجابات على الأقل على نفس السؤال.');
+        return;
+      }
+      $('qs').innerHTML = qs.map(x => {
+        const q = x.q;
+        const lec = q ? q.l : 'سؤال محذوف';
+        const txt = q ? q.q : '(السؤال ده مش موجود في البنك)';
+        return '<div class="qitem">'
+          + '<p class="qt">' + esc(txt) + '</p>'
+          + '<div class="qm"><span class="pill">' + x.p + '% غلط</span>'
+          + '<span class="pill n">' + x.w + ' غلط من ' + x.s + '</span>'
+          + '<span>' + esc(lec) + '</span></div>'
+          + '</div>';
+      }).join('');
+    })
+    .catch(() => {
+      const msg = 'مش قادر أوصل للسيرفر. لو إنت أوفلاين، الإحصائيات بتحتاج نت.';
+      emptyCard($('lects'), 'مفيش اتصال', msg);
+      emptyCard($('qs'), 'مفيش اتصال', msg);
+    });
+}
+
+load();
+</script>
+</body>
+</html>

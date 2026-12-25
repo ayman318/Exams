@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<title>المتصدرين · بنك أسئلة التمريض</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav">
+    <a href="/">الاختبار</a>
+    <a href="leaderboard" class="on">المتصدرين</a>
+    <a href="stats">الإحصائيات</a>
+  </nav>
+
+  <div style="margin-bottom:14px">
+    <span class="badge">أعلى النتائج</span>
+    <h1>المتصدرين</h1>
+    <p class="muted small" style="margin:0">ترتيب أعلى النتائج المسجلة. كل محاولة بتتسجل باسم صاحبها، والأعلى نسبة هي اللي فوق.</p>
+  </div>
+
+  <div class="card hidden" id="subs-card">
+    <div class="card-title">المادة</div>
+    <div class="chips" id="subs" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+  </div>
+
+  <div class="card">
+    <div class="tabs" id="tabs">
+      <button data-f="all" class="active">الكل</button>
+      <button data-f="exam">امتحان</button>
+      <button data-f="practice">تدريب</button>
+    </div>
+    <div id="list"><div class="empty">بجيب النتائج…</div></div>
+  </div>
+
+  <a class="btn ghost" href="/">ابدأ اختبار جديد</a>
+  <p class="foot">الترتيب بالنسبة المئوية، ولو النسبة زي بعض اللي حل أسئلة أكتر بيسبق.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let all = [];
+let filter = 'all';
+let subject = new URLSearchParams(location.search).get('subject') || 'all';
+let subjects = [];
+
+const fmtDate = iso => {
+  if(!iso) return '';
+  const d = new Date(iso);
+  if(isNaN(d.getTime())) return '';
+  try{
+    return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle:'short', timeStyle:'short' }).format(d);
+  }catch(e){ return d.toISOString().slice(0,16).replace('T',' '); }
+};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function buildSubs(){
+  const card = $('subs-card');
+  if(subjects.length <= 1){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  const box = $('subs');
+  box.innerHTML = '';
+  const items = [{ id:'all', name:'كل المواد' }].concat(subjects);
+  items.forEach(s => {
+    const b = document.createElement('button');
+    const on = subject === s.id;
+    b.textContent = s.name;
+    b.style.cssText = 'font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:8px 14px;cursor:pointer;' +
+      (on ? 'background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)'
+          : 'background:transparent;color:var(--ink);border:1px solid var(--line)');
+    b.onclick = () => {
+      if(subject === s.id) return;
+      subject = s.id;
+      const u = new URL(location.href);
+      if(s.id === 'all') u.searchParams.delete('subject'); else u.searchParams.set('subject', s.id);
+      history.replaceState(null, '', u);
+      buildSubs(); load();
+    };
+    box.appendChild(b);
+  });
+}
+
+function rowHtml(e){
+  const cls = e.rank === 1 ? 'g1' : e.rank === 2 ? 'g2' : e.rank === 3 ? 'g3' : '';
+  const mode = e.mode === 'exam'
+    ? '<span class="mode exam">امتحان</span>'
+    : '<span class="mode practice">تدريب</span>';
+  const sub = (subject === 'all' && e.subName) ? ' · ' + esc(e.subName) : '';
+  return '<div class="row">'
+    + '<div class="rank ' + cls + '">' + e.rank + '</div>'
+    + '<div class="who"><b>' + esc(e.name) + '</b><span>' + esc(e.source || '') + sub + (e.at ? ' · ' + esc(fmtDate(e.at)) : '') + mode + '</span></div>'
+    + '<div class="score"><b>' + e.pct + '%</b><span>' + e.score + ' من ' + e.total + '</span></div>'
+    + '</div>';
+}
+
+function render(){
+  const list = all.filter(e => filter === 'all' || e.mode === filter);
+  if(!list.length){
+    $('list').innerHTML = '<div class="empty"><b>مفيش نتائج هنا لسه</b>'
+      + (all.length ? 'مفيش نتائج في التصنيف ده.' : 'أول واحد يخلص اختبار هيتسجل هنا.')
+      + '</div>';
+    return;
+  }
+  $('list').innerHTML = list.map(rowHtml).join('');
+}
+
+document.querySelectorAll('#tabs button').forEach(b => {
+  b.onclick = () => {
+    filter = b.dataset.f;
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  };
+});
+
+function load(){
+  $('list').innerHTML = '<div class="empty">بجيب النتائج…</div>';
+  fetch('/api/leaderboard?limit=100&subject=' + encodeURIComponent(subject), { headers: { 'Accept': 'application/json' } })
+    .then(r => r.json())
+    .then(j => {
+      if(!j || j.ok !== true){
+        $('list').innerHTML = '<div class="empty"><b>لوحة المتصدرين مش متظبطة لسه</b>'
+          + (j && j.error === 'no_store'
+            ? 'محتاجة تخزين واحد بس على Vercel (خطوة واحدة في الإعداد). لحد ما تتفعل، الاختبار شغال عادي والنتايج بتروح تيليجرام.'
+            : 'حصلت مشكلة وأنا بجيب النتائج. جرّب تحديث الصفحة.')
+          + '</div>';
+        return;
+      }
+      subjects = j.subjects || [];
+      if(subject !== 'all' && !subjects.some(s => s.id === subject)) subject = 'all';
+      buildSubs();
+      all = (j.entries || []).filter(e => e && e.name);
+      render();
+    })
+    .catch(() => {
+      $('list').innerHTML = '<div class="empty"><b>مش قادر أوصل للسيرفر</b>لو إنت أوفلاين، النتائج بتحتاج نت.</div>';
+    });
+}
+
+load();
+</script>
+</body>
+</html>

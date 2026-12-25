@@ -1,8 +1,8 @@
 {
   "name": "scientific-research-quiz",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Quiz bank with a Vercel serverless function that reports entries and results to Telegram",
+  "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram question intake and stats",
   "engines": { "node": ">=18" },
   "scripts": {
     "dev": "vercel dev"

@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0f766e">
-<title>بنك أسئلة البحث العلمي في التمريض</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="بنك الأسئلة">
+<title>بنك أسئلة التمريض</title>
 <style>
 :root{
   --bg:#f3f5f6; --card:#ffffff; --ink:#11181d; --muted:#5f6b76; --line:#e3e8eb;
@@ -240,6 +246,32 @@ textarea:focus{border-color:var(--accent)}
 .chip:disabled:hover{border-color:var(--line)}
 .who{font-size:15px;font-weight:700;margin:0 0 12px}
 .who span{color:var(--accent)}
+
+/* ---- إضافات: روابط، وضع الحل، المؤقت، التفسير ---- */
+.topnav{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.topnav a{
+  flex:1 1 30%;text-align:center;text-decoration:none;font-size:14px;font-weight:700;color:var(--ink);
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 6px;
+  transition:border-color .15s,color .15s;
+}
+.topnav a:hover{border-color:var(--accent);color:var(--accent)}
+.mode-chips .chip{flex:1;text-align:center}
+.mode-note{font-size:13px;color:var(--muted);margin-top:10px}
+.timer{
+  font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;border-radius:10px;
+  padding:5px 10px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;
+  transition:background .2s,color .2s;
+}
+.timer.warn{background:var(--bad-soft);color:var(--bad)}
+.timer.hidden{display:none}
+.why{
+  margin-top:10px;background:var(--bg);border:1px solid var(--line);
+  border-inline-start:3px solid var(--accent);border-radius:10px;padding:10px 12px;font-size:14px;
+}
+.why b{display:block;font-size:12px;color:var(--accent);margin-bottom:4px;letter-spacing:.02em}
+.why span{unicode-bidi:plaintext}
+.board-note{font-size:13.5px;margin-top:12px;text-align:center;color:var(--muted)}
+.board-note a{color:var(--accent);font-weight:700}
 </style>
 </head>
 <body>
@@ -247,10 +279,15 @@ textarea:focus{border-color:var(--accent)}
 
   <!-- ============ START ============ -->
   <section id="screen-start" class="screen active">
+    <nav class="topnav">
+      <a href="leaderboard">المتصدرين</a>
+      <a href="stats">الإحصائيات</a>
+      <a href="howto">أسئلة جديدة</a>
+    </nav>
     <div class="hero">
-      <span class="badge" id="hero-badge">280 سؤال · 3 مصادر</span>
-      <h1>بنك أسئلة البحث العلمي في التمريض</h1>
-      <p class="sub">اختار المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.</p>
+      <span class="badge" id="hero-badge">280 سؤال</span>
+      <h1>بنك أسئلة التمريض</h1>
+      <p class="sub">اختار المادة، وبعدين المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.</p>
     </div>
 
     <div id="resume-banner" class="banner hidden">
@@ -267,7 +304,12 @@ textarea:focus{border-color:var(--accent)}
         <input id="name-input" type="text" inputmode="text" autocomplete="name" maxlength="40"
                placeholder="اكتب اسمك زي ما تحب يظهر في الرسالة" aria-describedby="name-err">
       </label>
-      <div class="err hidden" id="name-err">اكتب اسمك .</div>
+      <div class="err hidden" id="name-err">اكتب اسمك الأول عشان نعرف مين اللي حلّ.</div>
+    </div>
+
+    <div class="card hidden" id="subject-card">
+      <div class="card-title">المادة <span class="cap" id="sub-cap"></span></div>
+      <div class="chips" id="sub-chips"></div>
     </div>
 
     <div class="card">
@@ -304,6 +346,16 @@ textarea:focus{border-color:var(--accent)}
       <div class="hint hidden" id="cap-note"></div>
     </div>
 
+    <div class="card">
+      <div class="card-title">وضع الحل <span class="cap" id="mode-cap">تدريب</span></div>
+      <div class="chips mode-chips" id="mode-chips">
+        <button class="chip" data-mode="practice">تدريب</button>
+        <button class="chip" data-mode="exam">امتحان بمؤقت</button>
+      </div>
+      <div class="chips" id="secs-chips" style="margin-top:10px"></div>
+      <div class="mode-note" id="mode-note"></div>
+    </div>
+
     <button class="primary big" id="start-btn">ابدأ الحل</button>
     <div class="foot">الأسئلة بالإنجليزي زي ما هي في المصدر · الواجهة عربي</div>
   </section>
@@ -313,6 +365,7 @@ textarea:focus{border-color:var(--accent)}
     <div class="qtop">
       <button class="icon-btn" id="quit-btn" aria-label="إنهاء الاختبار">✕</button>
       <span class="qpos" id="qpos">سؤال 1 من 25</span>
+      <span class="timer hidden" id="timer">00:00</span>
       <span class="tag" id="qtype">صح / خطأ</span>
     </div>
     <div class="bar"><i id="bar-fill"></i></div>
@@ -336,6 +389,7 @@ textarea:focus{border-color:var(--accent)}
       </div>
       <div class="score-msg" id="score-msg"></div>
       <div class="who" id="res-name"></div>
+      <div class="muted" id="res-sub" style="font-size:13px;margin:-6px 0 12px"></div>
       <div class="stats">
         <div class="stat ok"><b id="st-right">0</b><span>صح</span></div>
         <div class="stat no"><b id="st-wrong">0</b><span>غلط</span></div>
@@ -351,10 +405,14 @@ textarea:focus{border-color:var(--accent)}
       <div id="review"></div>
     </div>
 
-    <div class="actions">
+    <div class="actions" id="wrong-again-row">
+      <button class="primary" id="wrong-again-btn">امتحن نفسك في الغلط بس</button>
+    </div>
+    <div class="actions" style="margin-top:10px">
       <button class="ghost" id="again-btn">أعد نفس الأسئلة</button>
       <button class="primary" id="new-btn">اختبار جديد</button>
     </div>
+    <div class="board-note" id="board-note"></div>
   </section>
 
 </div>
@@ -367,9 +425,13 @@ const SOURCES = [
   {k:'d1', label:'بنك الدكتور'},
   {k:'d2', label:'كويزات وميدتيرم'},
   {k:'b',  label:'الأسئلة اللي عملتها'},
+  {k:'tg', label:'الأسئلة الجديدة'},
   {k:'all',label:'كلهم مع بعض'}
 ];
-const SRC_LABEL = {d1:'بنك الدكتور', d2:'كويزات وميدتيرم', b:'الأسئلة اللي عملتها'};
+const SRC_LABEL = {d1:'بنك الدكتور', d2:'كويزات وميدتيرم', b:'الأسئلة اللي عملتها', tg:'الأسئلة الجديدة'};
+const SUBJECTS = (window.SUBJECTS || [{id:'s1', name:'Scientific Research'}]).map(s => ({id:s.id, name:s.name}));
+const SUB_KEY = 'srb_sub_v1';
+let subSel = SUBJECTS[0].id;
 const BY_ID = {};
 BANK.forEach(q => BY_ID[q.i] = q);
 
@@ -381,18 +443,30 @@ let srcSel = 'all';
 let lecSel = null;
 let typeSel = 'all';          // all | mcq | tf | list | app
 const NAME_KEY = 'srb_name_v1';
+const MODE_KEY = 'srb_mode_v1';
+const CUSTOM_KEY = 'srb_custom_v1';
+const SECS_OPTIONS = [30, 45, 60, 90];
+let modeSel = 'practice';
+let secsPerQ = 60;
+let timerId = null;
 
 /* ---------- helpers ---------- */
 function shuffle(a){
   for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
   return a;
 }
+function subOf(q){ return q.sub || 's1'; }
+function inSubject(q){ return subOf(q) === subSel; }
+function subName(id){
+  const s = SUBJECTS.find(x => x.id === (id || subSel));
+  return s ? s.name : '';
+}
 function pool(){
-  return BANK.filter(q => (srcSel === 'all' || q.src === srcSel)
+  return BANK.filter(q => inSubject(q) && (srcSel === 'all' || q.src === srcSel)
     && (!lecSel || q.l === lecSel)
     && (typeSel === 'all' || q.s === typeSel));
 }
-function srcPool(k){ return k === 'all' ? BANK : BANK.filter(q => q.src === k); }
+function srcPool(k){ return BANK.filter(q => inSubject(q) && (k === 'all' || q.src === k)); }
 function show(name){
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-'+name));
   window.scrollTo(0,0);
@@ -417,7 +491,8 @@ function save(){
   try{
     localStorage.setItem(KEY, JSON.stringify({
       ids: state.ids, i: state.i, ans: state.ans, note: state.note, src: state.src, lec: state.lec,
-      type: state.type, name: state.name, at: state.at
+      type: state.type, name: state.name, at: state.at, mode: state.mode, secs: state.secs,
+      sub: state.sub, subName: state.subName
     }));
   }catch(e){}
 }
@@ -435,7 +510,7 @@ function srcText(k){ return k === 'all' ? 'كلهم مع بعض' : (SRC_LABEL[k]
 function typeText(k){ return k === 'all' ? 'كل الأنواع' : (TYPE_LABEL[k] || k); }
 
 /* Fire-and-forget: the quiz never waits on the network, and a failure is silent. */
-function post(payload){
+function post(payload, onDone){
   if(location.protocol === 'file:') return;      // opened as a local file: nothing to send to
   try{
     fetch(REPORT_URL, {
@@ -443,7 +518,7 @@ function post(payload){
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true
-    }).catch(() => {});
+    }).then(r => r.ok ? r.json() : null).then(j => { if(onDone) onDone(j); }).catch(() => {});
   }catch(e){}
 }
 
@@ -457,12 +532,22 @@ function startRun(quiet){
     event: 'start',
     runId: runId,
     name: state.name,
+    sub: state.sub || subSel,
+    subName: state.subName || subName(state.sub || subSel),
     source: srcText(state.src),
     lecture: state.lec || '',
     types: typeText(state.type),
     total: state.ids.length,
+    full: isFullRun(),
+    mode: state.mode === 'exam' ? 'exam' : 'practice',
     startedAt: new Date(state.at || Date.now()).toISOString()
   });
+}
+
+function isFullRun(){
+  if(!state) return false;
+  const subTotal = BANK.filter(q => subOf(q) === (state.sub || subSel)).length;
+  return subTotal > 0 && state.ids.length >= subTotal;
 }
 
 function reportFinish(right, total, pct){
@@ -473,6 +558,8 @@ function reportFinish(right, total, pct){
     event: 'finish',
     runId: runId || newRunId(),
     name: state.name,
+    sub: state.sub || subSel,
+    subName: state.subName || subName(state.sub || subSel),
     score: right,
     total: total,
     percentage: pct,
@@ -480,16 +567,145 @@ function reportFinish(right, total, pct){
     lecture: state.lec || '',
     types: typeText(state.type),
     timeTakenSec: secs,
+    full: isFullRun(),
+    mode: state.mode === 'exam' ? 'exam' : (state.mode === 'review' ? 'review' : 'practice'),
+    qs: state.ids.map(id => {
+      const q = BY_ID[id];
+      return { i: id, ok: isCorrect(q, state.ans[id]), l: q ? q.l : '' };
+    }),
     finishedAt: new Date().toISOString()
+  }, j => {
+    const el = $('board-note');
+    if(!el) return;
+    if(j && j.rank){
+      el.innerHTML = 'نتيجتك اتسجلت في متصدرين «' + esc(state.subName || subName()) + '» — إنت رقم <b>' + j.rank + '</b>. <a href="leaderboard?subject=' + encodeURIComponent(state.sub || subSel) + '">شوف الترتيب</a>';
+    } else if(j && j.stored === false && j.storeReason === 'no_store'){
+      el.textContent = 'النتيجة اتبعتت، بس لوحة المتصدرين لسه مش متظبطة على الموقع.';
+    } else {
+      el.textContent = '';
+    }
   });
 }
 
+/* ---------- وضع الحل ---------- */
+let timerSeq = 0;
+
+function loadModePref(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(MODE_KEY) || 'null');
+    if(raw && raw.mode === 'exam') modeSel = 'exam';
+    if(raw && SECS_OPTIONS.indexOf(Number(raw.secs)) > -1) secsPerQ = Number(raw.secs);
+  }catch(e){}
+}
+function saveModePref(){
+  try{ localStorage.setItem(MODE_KEY, JSON.stringify({ mode: modeSel, secs: secsPerQ })); }catch(e){}
+}
+function buildMode(){
+  document.querySelectorAll('#mode-chips .chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.mode === modeSel);
+  });
+  const cap = $('mode-cap');
+  if(cap) cap.textContent = modeSel === 'exam' ? ('مؤقت ' + secsPerQ + ' ثانية للسؤال') : 'تدريب';
+  const note = $('mode-note');
+  if(note) note.textContent = modeSel === 'exam'
+    ? 'في الامتحان مفيش إجابات ولا تصحيح قبل التسليم، وكل سؤال له وقت لوحده. لما الوقت يخلص بنتقل للسؤال اللي بعده أوتوماتيك.'
+    : 'في التدريب تقدر تشوف الإجابة النموذجية وتقول لنفسك صح ولا غلط في أي وقت.';
+  const box = $('secs-chips');
+  if(!box) return;
+  box.innerHTML = '';
+  if(modeSel !== 'exam') return;
+  SECS_OPTIONS.forEach(sec => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (secsPerQ === sec ? ' active' : '');
+    b.innerHTML = sec + '<small>ثانية</small>';
+    b.onclick = () => { secsPerQ = sec; saveModePref(); buildMode(); };
+    box.appendChild(b);
+  });
+}
+document.querySelectorAll('#mode-chips .chip').forEach(c => {
+  c.onclick = () => { modeSel = c.dataset.mode; saveModePref(); buildMode(); };
+});
+
+/* ---------- مؤقت الامتحان ---------- */
+function fmtClock(sec){
+  const t = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(t / 60), r = t % 60;
+  return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+}
+function stopTimer(){
+  timerSeq++;
+  if(timerId){ clearInterval(timerId); timerId = null; }
+}
+function startTimer(){
+  stopTimer();
+  const el = $('timer');
+  if(!el) return;
+  if(!state || state.mode !== 'exam'){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const id = state.ids[state.i];
+  if(state.locked && state.locked[id]){ el.textContent = '00:00'; el.classList.add('warn'); return; }
+  if(state.left[id] === undefined) state.left[id] = state.secs || secsPerQ || 60;
+  const deadline = Date.now() + state.left[id] * 1000;
+  const seq = timerSeq;
+  const tick = () => {
+    if(seq !== timerSeq || !state) return;
+    const left = (deadline - Date.now()) / 1000;
+    state.left[id] = Math.max(0, left);
+    el.textContent = fmtClock(left);
+    el.classList.toggle('warn', left <= 10);
+    if(left <= 0){ stopTimer(); timeUp(); }
+  };
+  tick();
+  if(seq === timerSeq) timerId = setInterval(tick, 250);
+}
+function timeUp(){
+  if(!state) return;
+  const id = state.ids[state.i];
+  state.locked[id] = true;
+  state.left[id] = 0;
+  save();
+  if(state.i < state.ids.length - 1){ state.i++; save(); renderQ(); }
+  else finish();
+}
+
 /* ---------- start screen ---------- */
+function loadSubPref(){
+  try{
+    const v = localStorage.getItem(SUB_KEY);
+    if(v && SUBJECTS.some(s => s.id === v)) subSel = v;
+  }catch(e){}
+}
+function saveSubPref(){
+  try{ localStorage.setItem(SUB_KEY, subSel); }catch(e){}
+}
+function buildSubjects(){
+  const card = $('subject-card');
+  if(!card) return;
+  const box = $('sub-chips');
+  box.innerHTML = '';
+  if(SUBJECTS.length <= 1){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  $('sub-cap').textContent = SUBJECTS.length + ' مواد';
+  SUBJECTS.forEach(s => {
+    const n = BANK.filter(q => subOf(q) === s.id).length;
+    const b = document.createElement('button');
+    b.className = 'chip src' + (subSel === s.id ? ' active' : '');
+    b.innerHTML = esc(s.name) + '<span class="n">' + n + ' سؤال</span>';
+    b.onclick = () => {
+      if(subSel === s.id) return;
+      subSel = s.id; lecSel = null; selCount = 25; secOpen = false;
+      saveSubPref(); buildSubjects(); buildSources(); buildSections(); buildTypes(); buildCount(); heroBadge();
+    };
+    box.appendChild(b);
+  });
+}
+
 function buildSources(){
   const box = $('src-chips');
   box.innerHTML = '';
   SOURCES.forEach(s => {
     const n = srcPool(s.k).length;
+    if(s.k === 'tg' && n === 0) return;        // مفيش أسئلة جديدة لسه
     const b = document.createElement('button');
     b.className = 'chip src' + (srcSel === s.k ? ' active' : '');
     b.innerHTML = esc(s.label) + '<span class="n">' + n + ' سؤال</span>';
@@ -519,6 +735,7 @@ function buildSections(){
     if(srcSel !== 'all' && srcSel !== s.k) return;
     const seen = [], items = [];
     BANK.forEach(q => {
+      if(!inSubject(q)) return;
       if(q.src === s.k && seen.indexOf(q.l) === -1){
         seen.push(q.l);
         items.push({l:q.l, n: BANK.filter(z => z.src === s.k && z.l === q.l).length});
@@ -563,7 +780,7 @@ const TYPE_FILTERS = [
 ];
 
 function typeCounts(){
-  const p = BANK.filter(q => (srcSel === 'all' || q.src === srcSel) && (!lecSel || q.l === lecSel));
+  const p = BANK.filter(q => inSubject(q) && (srcSel === 'all' || q.src === srcSel) && (!lecSel || q.l === lecSel));
   const c = {all: p.length};
   p.forEach(q => { c[q.s] = (c[q.s] || 0) + 1; });
   return c;
@@ -653,8 +870,9 @@ $('start-btn').onclick = () => {
   const p = shuffle(pool());
   const n = Math.max(1, Math.min(selCount, p.length));
   state = {
-    ids: p.slice(0, n).map(q => q.i), i: 0, ans: {}, note: {},
-    src: srcSel, lec: lecSel, type: typeSel, name: nm, at: Date.now()
+    ids: p.slice(0, n).map(q => q.i), i: 0, ans: {}, note: {}, left: {}, locked: {},
+    src: srcSel, lec: lecSel, type: typeSel, name: nm, at: Date.now(),
+    mode: modeSel, secs: secsPerQ, sub: subSel, subName: subName(subSel)
   };
   revealed = {};
   startRun(false);
@@ -663,6 +881,7 @@ $('start-btn').onclick = () => {
 
 /* ---------- quiz ---------- */
 function renderQ(){
+  stopTimer();
   const q = BY_ID[state.ids[state.i]];
   const total = state.ids.length;
   $('qpos').textContent = 'سؤال ' + (state.i+1) + ' من ' + total;
@@ -718,49 +937,60 @@ function renderQ(){
     ta.addEventListener('input', () => { state.note[q.i] = ta.value; save(); });
     body.appendChild(ta);
 
-    const revBtn = document.createElement('button');
-    revBtn.className = 'ghost';
-    revBtn.style.marginTop = '10px';
-    revBtn.style.width = '100%';
-    revBtn.textContent = revealed[q.i] ? 'إخفاء الإجابة النموذجية' : 'أظهر الإجابة النموذجية';
-    const modelBox = document.createElement('div');
-    modelBox.className = 'model' + (revealed[q.i] ? '' : ' hidden');
-    modelBox.innerHTML = '<h4>الإجابة النموذجية</h4>' + modelHtml(q);
-    revBtn.onclick = () => {
-      revealed[q.i] = !revealed[q.i];
-      modelBox.classList.toggle('hidden', !revealed[q.i]);
+    if(state.mode === 'exam'){
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = 'في وضع الامتحان الإجابة النموذجية مش بتظهر قبل التسليم. اكتب اللي تعرفه وكمّل.';
+      body.appendChild(hint);
+    } else {
+      const revBtn = document.createElement('button');
+      revBtn.className = 'ghost';
+      revBtn.style.marginTop = '10px';
+      revBtn.style.width = '100%';
       revBtn.textContent = revealed[q.i] ? 'إخفاء الإجابة النموذجية' : 'أظهر الإجابة النموذجية';
-    };
-    body.appendChild(revBtn);
-    body.appendChild(modelBox);
+      const modelBox = document.createElement('div');
+      modelBox.className = 'model' + (revealed[q.i] ? '' : ' hidden');
+      modelBox.innerHTML = '<h4>الإجابة النموذجية</h4>' + modelHtml(q);
+      revBtn.onclick = () => {
+        revealed[q.i] = !revealed[q.i];
+        modelBox.classList.toggle('hidden', !revealed[q.i]);
+        revBtn.textContent = revealed[q.i] ? 'إخفاء الإجابة النموذجية' : 'أظهر الإجابة النموذجية';
+      };
+      body.appendChild(revBtn);
+      body.appendChild(modelBox);
 
-    const judge = document.createElement('div');
-    judge.className = 'judge';
-    const a = state.ans[q.i];
-    const ok = document.createElement('button');
-    ok.className = 'ok' + (a && a.v === 'right' ? ' sel' : '');
-    ok.textContent = 'أجبتها صح ✓';
-    const no = document.createElement('button');
-    no.className = 'no' + (a && a.v === 'wrong' ? ' sel' : '');
-    no.textContent = 'غلط ✕';
-    ok.onclick = () => {
-      state.ans[q.i] = { v:'right' }; save();
-      ok.classList.add('sel'); no.classList.remove('sel');
-    };
-    no.onclick = () => {
-      state.ans[q.i] = { v:'wrong' }; save();
-      no.classList.add('sel'); ok.classList.remove('sel');
-    };
-    judge.appendChild(ok); judge.appendChild(no);
-    body.appendChild(judge);
-    const hint = document.createElement('div');
-    hint.className = 'hint';
-    hint.textContent = 'قارن إجابتك بالإجابة النموذجية، وبعدين قول لنفسك: صح ولا غلط.';
-    body.appendChild(hint);
+      const judge = document.createElement('div');
+      judge.className = 'judge';
+      const a = state.ans[q.i];
+      const ok = document.createElement('button');
+      ok.className = 'ok' + (a && a.v === 'right' ? ' sel' : '');
+      ok.textContent = 'أجبتها صح ✓';
+      const no = document.createElement('button');
+      no.className = 'no' + (a && a.v === 'wrong' ? ' sel' : '');
+      no.textContent = 'غلط ✕';
+      ok.onclick = () => {
+        state.ans[q.i] = { v:'right' }; save();
+        ok.classList.add('sel'); no.classList.remove('sel');
+      };
+      no.onclick = () => {
+        state.ans[q.i] = { v:'wrong' }; save();
+        no.classList.add('sel'); ok.classList.remove('sel');
+      };
+      judge.appendChild(ok); judge.appendChild(no);
+      body.appendChild(judge);
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = 'قارن إجابتك بالإجابة النموذجية، وبعدين قول لنفسك: صح ولا غلط.';
+      body.appendChild(hint);
+    }
   }
 
+  if(state.mode === 'exam' && state.locked && state.locked[q.i]){
+    body.querySelectorAll('button,textarea').forEach(el => { el.disabled = true; });
+  }
   $('prev-btn').disabled = state.i === 0;
   $('next-btn').textContent = state.i === total-1 ? 'اعرض النتيجة' : 'التالي';
+  startTimer();
 }
 
 function modelHtml(q){
@@ -824,11 +1054,15 @@ function finish(){
   else msg = pct + '% — ابدأ مراجعة المحاضرات، وبعدين عيد الاختبار.';
   $('score-msg').textContent = msg;
   $('res-name').innerHTML = 'نتيجة <span>' + esc(state.name || '') + '</span>';
+  $('res-sub').textContent = state.subName ? 'مادة: ' + state.subName : '';
 
   const wrongIds = state.ids.filter(id => !isCorrect(BY_ID[id], state.ans[id]));
   $('tab-wrong').textContent = 'الغلط (' + wrongIds.length + ')';
   $('tab-all').textContent = 'كل الأسئلة (' + total + ')';
   setTab(wrongIds.length ? 'wrong' : 'all');
+  $('wrong-again-row').classList.toggle('hidden', wrongIds.length === 0);
+  $('board-note').textContent = '';
+  stopTimer();
   clearSave();
   show('result');
   reportFinish(right, total, pct);
@@ -855,10 +1089,12 @@ function reviewHtml(ids){
       lines = '<div class="rv-line">إجابتك: <span class="v">' + esc(mineTxt) + '</span></div>'
             + '<div class="model"><h4>الإجابة النموذجية</h4>' + modelHtml(q) + '</div>';
     }
+    const why = (q.s === 'tf' || q.s === 'mcq') && q.e
+      ? '<div class="why"><b>ليه دي الصح؟</b><span>' + esc(q.e) + '</span></div>' : '';
     return '<div class="rv">'
       + '<div class="rv-head"><span class="rv-num">#' + (n+1) + '</span>'
       + '<span class="tag lec" style="margin:0">' + esc(q.l) + '</span>' + verdict + '</div>'
-      + '<p class="rv-q">' + esc(q.q) + '</p>' + lines + '</div>';
+      + '<p class="rv-q">' + esc(q.q) + '</p>' + lines + why + '</div>';
   }).join('');
 }
 function setTab(which){
@@ -873,8 +1109,23 @@ function setTab(which){
 $('tab-wrong').onclick = () => setTab('wrong');
 $('tab-all').onclick = () => setTab('all');
 
+$('wrong-again-btn').onclick = () => {
+  const ids = state.ids.filter(id => !isCorrect(BY_ID[id], state.ans[id]));
+  if(!ids.length) return;
+  const nm = state.name, src = state.src, lec = state.lec, type = state.type;
+  state = {
+    ids: shuffle(ids.slice()), i: 0, ans: {}, note: {}, left: {}, locked: {},
+    src: src, lec: lec, type: type, name: nm, at: Date.now(), mode: 'review', secs: secsPerQ,
+    sub: state.sub, subName: state.subName
+  };
+  revealed = {};
+  runId = newRunId(); sentStart = true; sentFinish = false;
+  save(); show('quiz'); renderQ();
+};
 $('again-btn').onclick = () => {
-  state.i = 0; state.ans = {}; state.note = {}; state.at = Date.now();
+  state.i = 0; state.ans = {}; state.note = {}; state.left = {}; state.locked = {};
+  state.at = Date.now();
+  if(state.mode === 'review') state.mode = 'practice';
   revealed = {};
   startRun(true);            // نفس الشخص، جولة جديدة: من غير رسالة دخول تانية
   save(); show('quiz'); renderQ();
@@ -891,13 +1142,17 @@ function checkResume(){
   let saved = null;
   try{ saved = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){}
   const b = $('resume-banner');
+  if(saved && saved.ids) saved.ids = saved.ids.filter(id => BY_ID[id]);
   if(!saved || !saved.ids || !saved.ids.length){ b.classList.add('hidden'); return; }
   $('resume-text').textContent = 'عندك اختبار لسه مخلصوش — سؤال ' + (saved.i+1) + ' من ' + saved.ids.length;
   b.classList.remove('hidden');
   $('resume-btn').onclick = () => {
     state = { ids: saved.ids, i: saved.i || 0, ans: saved.ans || {}, note: saved.note || {},
+      left: {}, locked: {},
       src: saved.src || 'all', lec: saved.lec || null, type: saved.type || 'all',
-      name: saved.name || loadName() || 'مش محدد', at: saved.at || Date.now() };
+      name: saved.name || loadName() || 'مش محدد', at: saved.at || Date.now(),
+      mode: saved.mode === 'exam' ? 'exam' : 'practice', secs: Number(saved.secs) || secsPerQ,
+      sub: saved.sub || 's1', subName: saved.subName || '' };
     revealed = {};
     runId = newRunId(); sentStart = true; sentFinish = false;
     show('quiz'); renderQ();
@@ -906,17 +1161,96 @@ function checkResume(){
 }
 
 /* ---------- boot ---------- */
-$('hero-badge').textContent = BANK.length + ' سؤال · 3 مصادر · 4 أنواع';
+function heroBadge(){
+  const n = SOURCES.filter(s => s.k !== 'all' && srcPool(s.k).length > 0).length;
+  const parts = [BANK.length + ' سؤال', n + (n === 1 ? ' مصدر' : ' مصادر'), '4 أنواع'];
+  if(SUBJECTS.length > 1) parts.unshift(SUBJECTS.length === 2 ? 'مادتين' : SUBJECTS.length + ' مواد');
+  $('hero-badge').textContent = parts.join(' · ');
+}
+
+function mergeSubjects(list){
+  let added = 0;
+  (list || []).forEach(x => {
+    if(!x || !x.id || SUBJECTS.some(s => s.id === x.id)) return;
+    SUBJECTS.push({ id: x.id, name: x.name || x.id });
+    added++;
+  });
+  if(!SUBJECTS.some(s => s.id === subSel)) subSel = SUBJECTS[0].id;
+  return added;
+}
+
+/* دمج الأسئلة اللي جت من تيليجرام */
+function mergeCustom(list){
+  let added = 0;
+  (list || []).forEach(q => {
+    if(!q || !q.i || BY_ID[q.i]) return;
+    q.src = 'tg';
+    BANK.push(q);
+    BY_ID[q.i] = q;
+    added++;
+  });
+  return added;
+}
+
+function loadCustomQuestions(){
+  return new Promise(resolve => {
+    let cached = null;
+    try{ cached = JSON.parse(localStorage.getItem(CUSTOM_KEY) || 'null'); }catch(e){}
+    let settled = false;
+    const done = n => { if(!settled){ settled = true; resolve(n); } };
+    const useCache = () => {
+      if(!cached) { done(0); return; }
+      mergeSubjects(cached.subjects);
+      done(mergeCustom(cached.questions));
+    };
+    if(location.protocol === 'file:'){ useCache(); return; }
+    let ctrl = null;
+    try{ ctrl = new AbortController(); }catch(e){}
+    const t = setTimeout(() => { if(ctrl) ctrl.abort(); useCache(); }, 3500);
+    fetch('/api/questions', ctrl ? { signal: ctrl.signal } : {})
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        clearTimeout(t);
+        if(!j || !j.ok){ useCache(); return; }
+        try{ localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ts: Date.now(), questions: j.questions, subjects: j.subjects || [] })); }catch(e){}
+        mergeSubjects(j.subjects);
+        done(mergeCustom(j.questions));
+      })
+      .catch(() => { clearTimeout(t); useCache(); });
+  });
+}
+
+loadModePref();
+loadSubPref();
+buildSubjects();
+heroBadge();
 $('name-input').value = loadName();
 $('name-input').addEventListener('input', () => nameInvalid(false));
 $('name-input').addEventListener('keydown', e => {
   if(e.key === 'Enter'){ e.preventDefault(); $('start-btn').click(); }
 });
+buildMode();
 buildSources();
 buildSections();
 buildTypes();
 buildCount();
 checkResume();
+
+loadCustomQuestions().then(n => {
+  if(!n && SUBJECTS.length < 2) return;
+  buildSubjects();
+  heroBadge();
+  buildSources();
+  buildSections();
+  buildTypes();
+  buildCount();
+});
+
+if('serviceWorker' in navigator && location.protocol !== 'file:'){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
 </script>
 </body>
 </html>
