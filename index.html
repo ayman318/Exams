@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<title>بنك أسئلة البحث العلمي في التمريض</title>
+<style>
+:root{
+  --bg:#f3f5f6; --card:#ffffff; --ink:#11181d; --muted:#5f6b76; --line:#e3e8eb;
+  --accent:#0f766e; --accent-ink:#ffffff; --accent-soft:#e4f3f0;
+  --good:#15803d; --good-soft:#e7f5ec; --bad:#b91c1c; --bad-soft:#fdeaea;
+  --shadow:0 1px 2px rgba(16,24,32,.05), 0 10px 26px -16px rgba(16,24,32,.35);
+  --r:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e1317; --card:#161d23; --ink:#e9eef2; --muted:#9aa7b2; --line:#27323b;
+    --accent:#2dd4bf; --accent-ink:#062521; --accent-soft:#123330;
+    --good:#4ade80; --good-soft:#12301f; --bad:#f87171; --bad-soft:#331619;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Sans Arabic",system-ui,sans-serif;
+  background:var(--bg); color:var(--ink); font-size:16px; line-height:1.55;
+  padding:calc(16px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:660px;margin:0 auto}
+.screen{display:none}
+.screen.active{display:block;animation:fade .22s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+h1{font-size:clamp(22px,6vw,28px);line-height:1.3;margin:10px 0 8px;letter-spacing:-.01em}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.badge{
+  display:inline-block;font-size:13px;font-weight:600;color:var(--accent);
+  background:var(--accent-soft);border-radius:999px;padding:4px 11px;
+}
+.hero{margin-bottom:18px}
+.sub{color:var(--muted);font-size:15px;margin:0}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:16px;margin-bottom:14px;box-shadow:var(--shadow);
+}
+.card-title{font-weight:700;font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card-title .cap{font-weight:500;font-size:13px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.group-label{font-size:12px;font-weight:700;color:var(--muted);margin:12px 0 7px;letter-spacing:.02em}
+.sec-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;cursor:pointer;font:inherit;color:var(--ink);text-align:start}
+.sec-title{font-weight:700;font-size:15px;flex-shrink:0}
+.sec-sum{font-size:13.5px;color:var(--muted);margin-inline-start:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-act{font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0}
+.sec-body{margin-top:12px}
+.group-label:first-child{margin-top:0}
+.chip{
+  font:inherit;font-size:14px;font-weight:600;color:var(--ink);
+  background:transparent;border:1px solid var(--line);border-radius:999px;
+  padding:9px 15px;cursor:pointer;transition:background .15s,border-color .15s,color .15s;
+  text-align:start;
+}
+.chip small{font-weight:500;color:var(--muted);font-size:12px;margin-inline-start:5px}
+.chip:hover{border-color:var(--accent)}
+.chip.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip.active small{color:var(--accent-ink);opacity:.8}
+.chip.src{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:11px 16px;border-radius:14px}
+.chip.src .n{font-size:12px;font-weight:600;color:var(--muted)}
+.chip.src.active .n{color:var(--accent-ink);opacity:.85}
+.slider-row{display:flex;align-items:center;gap:14px;margin-top:14px}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;flex:1;height:26px;background:transparent;direction:ltr;margin:0;
+}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--accent);
+  border:3px solid var(--card);margin-top:-9px;box-shadow:0 1px 4px rgba(0,0,0,.25);
+}
+input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:3px solid var(--card);border-radius:50%;background:var(--accent)}
+.count-display{font-weight:700;font-size:15px;min-width:78px;text-align:center;background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:6px 8px}
+button{font-family:inherit}
+.primary{
+  width:100%;border:0;border-radius:14px;background:var(--accent);color:var(--accent-ink);
+  font-size:17px;font-weight:700;padding:15px 18px;cursor:pointer;
+  transition:filter .15s,transform .1s;
+}
+.primary:hover{filter:brightness(1.06)}
+.primary:active{transform:scale(.995)}
+.primary.big{padding:17px;font-size:18px;margin-top:4px}
+.primary:disabled{opacity:.45;cursor:default}
+.ghost{
+  border:1px solid var(--line);background:transparent;color:var(--ink);
+  border-radius:14px;padding:14px 18px;font-size:16px;font-weight:600;cursor:pointer;
+}
+.ghost:hover{border-color:var(--accent)}
+.ghost:disabled{opacity:.4;cursor:default}
+.banner{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--accent-soft);border:1px solid var(--accent);color:var(--ink);
+  border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:14px;
+}
+.banner .row{display:flex;gap:8px;flex-shrink:0}
+.banner button{border:0;background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:8px 12px;font-weight:700;font-size:13px;cursor:pointer}
+.banner button.link{background:transparent;color:var(--accent);text-decoration:underline;padding:8px 4px}
+.hint{font-size:13px;color:var(--muted);margin-top:10px}
+.hidden{display:none!important}
+
+/* ---- quiz ---- */
+.qtop{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.icon-btn{
+  border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:12px;
+  width:38px;height:38px;font-size:16px;cursor:pointer;flex-shrink:0;line-height:1;
+}
+.qpos{font-weight:700;font-size:15px;margin-inline-end:auto}
+.tag{
+  font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px;
+  background:var(--accent-soft);color:var(--accent);white-space:nowrap;
+}
+.tag.lec{background:transparent;color:var(--muted);border:1px solid var(--line);margin-bottom:10px;display:inline-block}
+.bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-bottom:16px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s ease;width:0}
+.qcap{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.qtext{
+  font-size:17.5px;line-height:1.6;margin:0 0 16px;font-weight:600;letter-spacing:.002em;
+  text-align:left;unicode-bidi:isolate;
+}
+.qtext.quote{font-weight:600;font-style:italic;border-inline-start:3px solid var(--accent);padding-inline-start:12px}
+.req{margin:0 0 16px;padding-inline-start:20px;font-size:15px;text-align:left;direction:ltr;color:var(--ink)}
+.req li{margin:4px 0}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{
+  display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;direction:ltr;
+  background:var(--card);border:1.5px solid var(--line);border-radius:14px;
+  padding:13px 14px;font-size:16px;line-height:1.45;color:var(--ink);cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.opt:hover{border-color:var(--accent)}
+.opt .k{
+  flex-shrink:0;width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line);
+  display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--muted);
+  text-transform:uppercase;margin-top:1px;transition:all .15s;
+}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.opt.sel .k{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.opt .t{flex:1}
+textarea{
+  width:100%;min-height:92px;text-align:start;border:1.5px solid var(--line);border-radius:14px;background:var(--card);
+  color:var(--ink);font:inherit;font-size:15px;padding:12px 14px;resize:vertical;line-height:1.6;
+}
+textarea:focus,.opt:focus-visible,.chip:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+textarea:focus{border-color:var(--accent)}
+.model{
+  margin-top:12px;background:var(--good-soft);border:1px solid color-mix(in srgb, var(--good) 35%, transparent);
+  border-radius:14px;padding:12px 14px;
+}
+.model h4{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--good);letter-spacing:.02em}
+.model ol{margin:0;padding-inline-start:20px;font-size:14.5px;text-align:left;direction:ltr;line-height:1.55}
+.model li{margin:5px 0}
+.model dl{margin:0;font-size:14.5px}
+.model dt{font-weight:700;text-align:left;direction:ltr;margin-top:8px}
+.model dd{margin:2px 0 0;text-align:left;direction:ltr;color:var(--ink)}
+.judge{display:flex;gap:10px;margin-top:14px}
+.judge button{
+  flex:1;border:1.5px solid var(--line);background:var(--card);border-radius:14px;
+  padding:13px;font-size:15px;font-weight:700;color:var(--ink);cursor:pointer;
+  transition:all .15s;
+}
+.judge button.ok.sel{background:var(--good);border-color:var(--good);color:#fff}
+.judge button.no.sel{background:var(--bad);border-color:var(--bad);color:#fff}
+@media (prefers-color-scheme: dark){
+  .judge button.ok.sel,.judge button.no.sel{color:#0e1317}
+}
+.nav{display:flex;gap:10px;margin-top:18px}
+.nav .ghost{flex:0 0 auto}
+.nav .primary{flex:1;width:auto}
+
+/* ---- results ---- */
+.score-card{text-align:center;padding:22px 16px}
+.ring{
+  --p:0;
+  width:168px;height:168px;border-radius:50%;margin:4px auto 14px;
+  background:conic-gradient(var(--accent) calc(var(--p)*1%), var(--line) 0);
+  display:grid;place-items:center;
+}
+.ring-in{
+  width:136px;height:136px;border-radius:50%;background:var(--card);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.ring-in b{font-size:40px;line-height:1;letter-spacing:-.02em}
+.ring-in small{color:var(--muted);font-size:14px;margin-top:6px}
+.score-msg{font-size:17px;font-weight:700;margin:2px 0 14px}
+.stats{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 14px;min-width:82px}
+.stat b{display:block;font-size:19px;line-height:1.2}
+.stat span{font-size:12.5px;color:var(--muted)}
+.stat.ok b{color:var(--good)} .stat.no b{color:var(--bad)}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{
+  flex:1;border:1px solid var(--line);background:transparent;color:var(--ink);
+  border-radius:12px;padding:9px;font-size:14px;font-weight:600;cursor:pointer;
+}
+.tabs button.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.rv{border-top:1px solid var(--line);padding:14px 0}
+.rv:first-child{border-top:0;padding-top:0}
+.rv-head{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px}
+.rv-num{font-weight:700;font-size:13px;color:var(--muted);flex-shrink:0}
+.rv-head .tag{flex-shrink:0}
+.rv-head .tag.lec{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
+.verdict{font-size:12px;font-weight:700;border-radius:8px;padding:3px 8px;margin-inline-start:auto;flex-shrink:0}
+.verdict.ok{background:var(--good-soft);color:var(--good)}
+.verdict.no{background:var(--bad-soft);color:var(--bad)}
+.rv-q{font-size:15.5px;font-weight:600;margin:0 0 8px;text-align:left;direction:ltr}
+.rv-line{font-size:14px;margin:3px 0;color:var(--muted)}
+.rv-line b{color:var(--ink);font-weight:600}
+.rv-line .v{color:var(--ink);text-align:left;direction:ltr;unicode-bidi:isolate}
+.rv-line.correct .v{color:var(--good);font-weight:600}
+.actions{display:flex;gap:10px;margin-top:6px}
+.actions .primary,.actions .ghost{flex:1}
+.foot{text-align:center;font-size:12.5px;color:var(--muted);margin-top:18px}
+
+/* ---- name field ---- */
+.field{display:block}
+.field input{
+  width:100%;font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--bg);
+  border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;
+  -webkit-appearance:none;appearance:none;
+}
+.field input::placeholder{font-weight:500;color:var(--muted)}
+.field input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.field input[aria-invalid="true"]{border-color:var(--bad);background:var(--bad-soft)}
+.err{font-size:13px;font-weight:700;color:var(--bad);margin-top:8px}
+.chip:disabled{opacity:.42;cursor:default}
+.chip:disabled:hover{border-color:var(--line)}
+.who{font-size:15px;font-weight:700;margin:0 0 12px}
+.who span{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ START ============ -->
+  <section id="screen-start" class="screen active">
+    <div class="hero">
+      <span class="badge" id="hero-badge">280 سؤال · 3 مصادر</span>
+      <h1>بنك أسئلة البحث العلمي في التمريض</h1>
+      <p class="sub">اختار المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.</p>
+    </div>
+
+    <div id="resume-banner" class="banner hidden">
+      <span id="resume-text">عندك اختبار لسه مخلصوش</span>
+      <span class="row">
+        <button id="resume-btn">كمّل</button>
+        <button id="discard-btn" class="link">جديد</button>
+      </span>
+    </div>
+
+    <div class="card">
+      <div class="card-title">اسمك <span class="cap">مطلوب</span></div>
+      <label class="field" for="name-input">
+        <input id="name-input" type="text" inputmode="text" autocomplete="name" maxlength="40"
+               placeholder="اكتب اسمك زي ما تحب يظهر في الرسالة" aria-describedby="name-err">
+      </label>
+      <div class="err hidden" id="name-err">اكتب اسمك الأول عشان نعرف مين اللي حلّ.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">المصدر</div>
+      <div class="chips" id="src-chips"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">نوع الأسئلة <span class="cap" id="type-hint"></span></div>
+      <div class="chips" id="type-chips"></div>
+    </div>
+
+    <div class="card">
+      <button class="sec-head" id="sec-toggle" aria-expanded="false" aria-controls="lec-chips">
+        <span class="sec-title">المحاضرة / القسم</span>
+        <span class="sec-sum" id="sec-sum">كل الأسئلة</span>
+        <span class="sec-act" id="sec-act">تغيير</span>
+      </button>
+      <div id="lec-chips" class="sec-body hidden"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">عدد الأسئلة <span class="cap" id="pool-hint"></span></div>
+      <div class="chips" id="count-chips">
+        <button class="chip" data-n="10">10</button>
+        <button class="chip" data-n="25">25</button>
+        <button class="chip" data-n="50">50</button>
+        <button class="chip" data-n="0">الكل<small id="all-n">280</small></button>
+      </div>
+      <div class="slider-row">
+        <input type="range" id="count-range" min="5" max="280" step="1" value="25" aria-label="عدد الأسئلة">
+        <div class="count-display"><span id="count-val">25</span> سؤال</div>
+      </div>
+      <div class="hint hidden" id="cap-note"></div>
+    </div>
+
+    <button class="primary big" id="start-btn">ابدأ الحل</button>
+    <div class="foot">الأسئلة بالإنجليزي زي ما هي في المصدر · الواجهة عربي</div>
+  </section>
+
+  <!-- ============ QUIZ ============ -->
+  <section id="screen-quiz" class="screen">
+    <div class="qtop">
+      <button class="icon-btn" id="quit-btn" aria-label="إنهاء الاختبار">✕</button>
+      <span class="qpos" id="qpos">سؤال 1 من 25</span>
+      <span class="tag" id="qtype">صح / خطأ</span>
+    </div>
+    <div class="bar"><i id="bar-fill"></i></div>
+    <div class="card">
+      <span class="tag lec" id="qlec"></span>
+      <div class="qcap" id="qcap" style="display:none"></div>
+      <p class="qtext" id="qtext" dir="ltr"></p>
+      <div id="qbody"></div>
+    </div>
+    <div class="nav">
+      <button class="ghost" id="prev-btn">السابق</button>
+      <button class="primary" id="next-btn">التالي</button>
+    </div>
+  </section>
+
+  <!-- ============ RESULT ============ -->
+  <section id="screen-result" class="screen">
+    <div class="card score-card">
+      <div class="ring" id="ring">
+        <div class="ring-in"><b id="score-big">0</b><small id="score-sub">من 25</small></div>
+      </div>
+      <div class="score-msg" id="score-msg"></div>
+      <div class="who" id="res-name"></div>
+      <div class="stats">
+        <div class="stat ok"><b id="st-right">0</b><span>صح</span></div>
+        <div class="stat no"><b id="st-wrong">0</b><span>غلط</span></div>
+        <div class="stat"><b id="st-blank">0</b><span>مش جاوبت</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <button id="tab-wrong" class="active">الغلط</button>
+        <button id="tab-all">كل الأسئلة</button>
+      </div>
+      <div id="review"></div>
+    </div>
+
+    <div class="actions">
+      <button class="ghost" id="again-btn">أعد نفس الأسئلة</button>
+      <button class="primary" id="new-btn">اختبار جديد</button>
+    </div>
+  </section>
+
+</div>
+
+<script src="questions.js"></script>
+<script>
+const KEY = 'srb_quiz_v2';
+const TYPE_LABEL = {tf:'صح / خطأ', mcq:'اختيار من متعدد', list:'عدّد', app:'سؤال تطبيقي'};
+const SOURCES = [
+  {k:'d1', label:'بنك الدكتور'},
+  {k:'d2', label:'كويزات وميدتيرم'},
+  {k:'b',  label:'الأسئلة اللي عملتها'},
+  {k:'all',label:'كلهم مع بعض'}
+];
+const SRC_LABEL = {d1:'بنك الدكتور', d2:'كويزات وميدتيرم', b:'الأسئلة اللي عملتها'};
+const BY_ID = {};
+BANK.forEach(q => BY_ID[q.i] = q);
+
+const $ = id => document.getElementById(id);
+let state = null;         // {ids:[], i, ans:{}, note:{}, src, lec}
+let revealed = {};        // id -> true, session only
+let selCount = 25;
+let srcSel = 'all';
+let lecSel = null;
+let typeSel = 'all';          // all | mcq | tf | list | app
+const NAME_KEY = 'srb_name_v1';
+
+/* ---------- helpers ---------- */
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+function pool(){
+  return BANK.filter(q => (srcSel === 'all' || q.src === srcSel)
+    && (!lecSel || q.l === lecSel)
+    && (typeSel === 'all' || q.s === typeSel));
+}
+function srcPool(k){ return k === 'all' ? BANK : BANK.filter(q => q.src === k); }
+function show(name){
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-'+name));
+  window.scrollTo(0,0);
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function isAnswered(id){
+  const a = state.ans[id];
+  if(!a) return false;
+  return a.v === 'right' || a.v === 'wrong' || typeof a.v === 'number';
+}
+function isCorrect(q, a){
+  if(!a) return false;
+  if(q.s === 'tf' || q.s === 'mcq') return a.v === q.a;
+  return a.v === 'right';
+}
+function letter(i){ return ['a','b','c','d'][i]; }
+
+function saveName(n){ try{ localStorage.setItem(NAME_KEY, n); }catch(e){} }
+function loadName(){ try{ return localStorage.getItem(NAME_KEY) || ''; }catch(e){ return ''; } }
+
+function save(){
+  try{
+    localStorage.setItem(KEY, JSON.stringify({
+      ids: state.ids, i: state.i, ans: state.ans, note: state.note, src: state.src, lec: state.lec,
+      type: state.type, name: state.name, at: state.at
+    }));
+  }catch(e){}
+}
+function clearSave(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+
+/* ---------- reporting: bot notification (best effort, never blocks) ---------- */
+const REPORT_URL = '/api/report';
+let runId = null, sentStart = false, sentFinish = false;
+
+function newRunId(){
+  try{ if(window.crypto && crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+  return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+function srcText(k){ return k === 'all' ? 'كلهم مع بعض' : (SRC_LABEL[k] || k); }
+function typeText(k){ return k === 'all' ? 'كل الأنواع' : (TYPE_LABEL[k] || k); }
+
+/* Fire-and-forget: the quiz never waits on the network, and a failure is silent. */
+function post(payload){
+  if(location.protocol === 'file:') return;      // opened as a local file: nothing to send to
+  try{
+    fetch(REPORT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).catch(() => {});
+  }catch(e){}
+}
+
+function startRun(quiet){
+  runId = newRunId();
+  sentFinish = false;
+  if(quiet){ sentStart = true; return; }   // retake: one entry message per person per run
+  if(sentStart) return;
+  sentStart = true;
+  post({
+    event: 'start',
+    runId: runId,
+    name: state.name,
+    source: srcText(state.src),
+    lecture: state.lec || '',
+    types: typeText(state.type),
+    total: state.ids.length,
+    startedAt: new Date(state.at || Date.now()).toISOString()
+  });
+}
+
+function reportFinish(right, total, pct){
+  if(sentFinish) return;
+  sentFinish = true;
+  const secs = Math.max(0, Math.round((Date.now() - (state.at || Date.now())) / 1000));
+  post({
+    event: 'finish',
+    runId: runId || newRunId(),
+    name: state.name,
+    score: right,
+    total: total,
+    percentage: pct,
+    source: srcText(state.src),
+    lecture: state.lec || '',
+    types: typeText(state.type),
+    timeTakenSec: secs,
+    finishedAt: new Date().toISOString()
+  });
+}
+
+/* ---------- start screen ---------- */
+function buildSources(){
+  const box = $('src-chips');
+  box.innerHTML = '';
+  SOURCES.forEach(s => {
+    const n = srcPool(s.k).length;
+    const b = document.createElement('button');
+    b.className = 'chip src' + (srcSel === s.k ? ' active' : '');
+    b.innerHTML = esc(s.label) + '<span class="n">' + n + ' سؤال</span>';
+    b.onclick = () => {
+      if(srcSel === s.k) return;
+      srcSel = s.k; lecSel = null; selCount = 25; secOpen = false; buildSources(); buildSections(); buildTypes(); buildCount();
+    };
+    box.appendChild(b);
+  });
+}
+
+let secOpen = false;
+function syncSec(){
+  $('lec-chips').classList.toggle('hidden', !secOpen);
+  $('sec-toggle').setAttribute('aria-expanded', String(secOpen));
+  $('sec-act').textContent = secOpen ? 'إغلاق' : 'تغيير';
+  $('sec-sum').textContent = lecSel || 'كل الأسئلة';
+}
+$('sec-toggle').onclick = () => { secOpen = !secOpen; syncSec(); };
+
+function buildSections(){
+  const box = $('lec-chips');
+  box.innerHTML = '';
+  const groups = [];
+  SOURCES.forEach(s => {
+    if(s.k === 'all') return;
+    if(srcSel !== 'all' && srcSel !== s.k) return;
+    const seen = [], items = [];
+    BANK.forEach(q => {
+      if(q.src === s.k && seen.indexOf(q.l) === -1){
+        seen.push(q.l);
+        items.push({l:q.l, n: BANK.filter(z => z.src === s.k && z.l === q.l).length});
+      }
+    });
+    groups.push({label: s.label, items});
+  });
+
+  groups.forEach(g => {
+    if(srcSel === 'all'){
+      const lab = document.createElement('div');
+      lab.className = 'group-label';
+      lab.textContent = g.label;
+      box.appendChild(lab);
+    }
+    const row = document.createElement('div');
+    row.className = 'chips';
+    const all = document.createElement('button');
+    all.className = 'chip' + (lecSel === null ? ' active' : '');
+    const gn = g.items.reduce((a,b) => a + b.n, 0);
+    all.innerHTML = 'الكل<small>' + gn + '</small>';
+    all.onclick = () => { lecSel = null; secOpen = false; buildSections(); buildTypes(); buildCount(); };
+    row.appendChild(all);
+    g.items.forEach(it => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (lecSel === it.l ? ' active' : '');
+      b.innerHTML = esc(it.l) + '<small>' + it.n + '</small>';
+      b.onclick = () => { lecSel = it.l; secOpen = false; buildSections(); buildTypes(); buildCount(); };
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+  });
+  syncSec();
+}
+
+const TYPE_FILTERS = [
+  {k:'all',  label:'الكل'},
+  {k:'mcq',  label:'اختيار من متعدد'},
+  {k:'tf',   label:'صح / خطأ'},
+  {k:'list', label:'عدّد'},
+  {k:'app',  label:'تطبيقي'}
+];
+
+function typeCounts(){
+  const p = BANK.filter(q => (srcSel === 'all' || q.src === srcSel) && (!lecSel || q.l === lecSel));
+  const c = {all: p.length};
+  p.forEach(q => { c[q.s] = (c[q.s] || 0) + 1; });
+  return c;
+}
+
+function buildTypes(){
+  const box = $('type-chips');
+  if(!box) return;
+  const c = typeCounts();
+  if((c[typeSel] || 0) === 0) typeSel = 'all';
+  box.innerHTML = '';
+  TYPE_FILTERS.forEach(t => {
+    const n = c[t.k] || 0;
+    const b = document.createElement('button');
+    b.className = 'chip' + (typeSel === t.k ? ' active' : '');
+    b.innerHTML = esc(t.label) + '<small>' + n + '</small>';
+    if(n === 0){ b.disabled = true; }
+    b.onclick = () => {
+      if(n === 0 || typeSel === t.k) return;
+      typeSel = t.k;
+      selCount = 25;
+      capNote('');
+      buildTypes();
+      buildCount();
+    };
+    box.appendChild(b);
+  });
+  const hint = $('type-hint');
+  if(hint) hint.textContent = typeSel === 'all' ? '' : TYPE_LABEL[typeSel];
+}
+
+function buildCount(){
+  const p = pool();
+  const max = p.length;
+  const range = $('count-range');
+  range.max = String(Math.max(1, max));
+  range.min = '1';
+  if(selCount > max) selCount = max;
+  if(selCount < 1) selCount = 1;
+  range.value = String(selCount);
+  $('count-val').textContent = selCount;
+  $('all-n').textContent = String(max);
+  $('pool-hint').textContent = max + ' سؤال متاح';
+  document.querySelectorAll('#count-chips .chip').forEach(c => {
+    const n = Number(c.dataset.n);
+    c.classList.toggle('active', n === 0 ? selCount === max : selCount === n);
+  });
+  $('start-btn').disabled = max === 0;
+}
+
+function capNote(msg){
+  const el = $('cap-note');
+  if(!msg){ el.classList.add('hidden'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+$('count-chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip');
+  if(!b) return;
+  const n = Number(b.dataset.n);
+  const max = pool().length;
+  if(n === 0){ selCount = max; capNote(''); }
+  else if(n > max){ selCount = max; capNote('المتاح في الاختيار ده ' + max + ' سؤال بس، فهيبدأ بـ' + max + '.'); }
+  else { selCount = n; capNote(''); }
+  buildCount();
+});
+$('count-range').addEventListener('input', e => {
+  selCount = Number(e.target.value);
+  capNote('');
+  buildCount();
+});
+
+/* ---------- start ---------- */
+function nameInvalid(on){
+  const el = $('name-input'), err = $('name-err');
+  if(!el || !err) return;
+  el.setAttribute('aria-invalid', on ? 'true' : 'false');
+  err.classList.toggle('hidden', !on);
+}
+
+$('start-btn').onclick = () => {
+  const nm = $('name-input').value.replace(/\s+/g, ' ').trim();
+  if(!nm){ nameInvalid(true); $('name-input').focus(); return; }
+  nameInvalid(false);
+  saveName(nm);
+  const p = shuffle(pool());
+  const n = Math.max(1, Math.min(selCount, p.length));
+  state = {
+    ids: p.slice(0, n).map(q => q.i), i: 0, ans: {}, note: {},
+    src: srcSel, lec: lecSel, type: typeSel, name: nm, at: Date.now()
+  };
+  revealed = {};
+  startRun(false);
+  save(); show('quiz'); renderQ();
+};
+
+/* ---------- quiz ---------- */
+function renderQ(){
+  const q = BY_ID[state.ids[state.i]];
+  const total = state.ids.length;
+  $('qpos').textContent = 'سؤال ' + (state.i+1) + ' من ' + total;
+  $('qtype').textContent = TYPE_LABEL[q.s];
+  $('qlec').textContent = q.l;
+  $('bar-fill').style.width = ((state.i+1)/total*100) + '%';
+
+  const cap = $('qcap');
+  const qt = $('qtext');
+  if(q.s === 'app'){
+    cap.style.display = 'block';
+    cap.textContent = 'اقرأ عنوان البحث ده، وأجب النقاط المطلوبة';
+    qt.textContent = '“' + q.q + '”';
+    qt.classList.add('quote');
+  } else {
+    cap.style.display = 'none';
+    qt.textContent = q.q;
+    qt.classList.remove('quote');
+  }
+
+  const body = $('qbody');
+  body.innerHTML = '';
+
+  if(q.s === 'tf' || q.s === 'mcq'){
+    const opts = q.s === 'tf'
+      ? [['T','True'],['F','False']]
+      : q.o.map((t,k) => [k, t]);
+    const box = document.createElement('div');
+    box.className = 'opts';
+    opts.forEach(([v, text]) => {
+      const b = document.createElement('button');
+      b.className = 'opt' + (state.ans[q.i] && state.ans[q.i].v === v ? ' sel' : '');
+      b.dataset.v = String(v);
+      b.innerHTML = '<span class="k">' + (q.s === 'tf' ? v : letter(v)) + '</span><span class="t">' + esc(text) + '</span>';
+      b.onclick = () => {
+        state.ans[q.i] = { v: v };
+        save();
+        box.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o.dataset.v === String(v)));
+      };
+      box.appendChild(b);
+    });
+    body.appendChild(box);
+  } else {
+    if(q.s === 'app' && q.r){
+      const ul = document.createElement('ol');
+      ul.className = 'req';
+      q.r.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      body.appendChild(ul);
+    }
+    const ta = document.createElement('textarea');
+    ta.placeholder = 'اكتب إجابتك هنا (اختياري) — مش بيتصحح أوتوماتيك';
+    ta.value = state.note[q.i] || '';
+    ta.addEventListener('input', () => { state.note[q.i] = ta.value; save(); });
+    body.appendChild(ta);
+
+    const revBtn = document.createElement('button');
+    revBtn.className = 'ghost';
+    revBtn.style.marginTop = '10px';
+    revBtn.style.width = '100%';
+    revBtn.textContent = revealed[q.i] ? 'إخفاء الإجابة النموذجية' : 'أظهر الإجابة النموذجية';
+    const modelBox = document.createElement('div');
+    modelBox.className = 'model' + (revealed[q.i] ? '' : ' hidden');
+    modelBox.innerHTML = '<h4>الإجابة النموذجية</h4>' + modelHtml(q);
+    revBtn.onclick = () => {
+      revealed[q.i] = !revealed[q.i];
+      modelBox.classList.toggle('hidden', !revealed[q.i]);
+      revBtn.textContent = revealed[q.i] ? 'إخفاء الإجابة النموذجية' : 'أظهر الإجابة النموذجية';
+    };
+    body.appendChild(revBtn);
+    body.appendChild(modelBox);
+
+    const judge = document.createElement('div');
+    judge.className = 'judge';
+    const a = state.ans[q.i];
+    const ok = document.createElement('button');
+    ok.className = 'ok' + (a && a.v === 'right' ? ' sel' : '');
+    ok.textContent = 'أجبتها صح ✓';
+    const no = document.createElement('button');
+    no.className = 'no' + (a && a.v === 'wrong' ? ' sel' : '');
+    no.textContent = 'غلط ✕';
+    ok.onclick = () => {
+      state.ans[q.i] = { v:'right' }; save();
+      ok.classList.add('sel'); no.classList.remove('sel');
+    };
+    no.onclick = () => {
+      state.ans[q.i] = { v:'wrong' }; save();
+      no.classList.add('sel'); ok.classList.remove('sel');
+    };
+    judge.appendChild(ok); judge.appendChild(no);
+    body.appendChild(judge);
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = 'قارن إجابتك بالإجابة النموذجية، وبعدين قول لنفسك: صح ولا غلط.';
+    body.appendChild(hint);
+  }
+
+  $('prev-btn').disabled = state.i === 0;
+  $('next-btn').textContent = state.i === total-1 ? 'اعرض النتيجة' : 'التالي';
+}
+
+function modelHtml(q){
+  if(q.s === 'list'){
+    return '<ol>' + q.m.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>';
+  }
+  return '<dl>' + q.m.map(([k,v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>';
+}
+
+$('prev-btn').onclick = () => {
+  if(state.i > 0){ state.i--; save(); renderQ(); }
+};
+$('next-btn').onclick = () => {
+  const total = state.ids.length;
+  if(state.i < total-1){ state.i++; save(); renderQ(); return; }
+  const blanks = state.ids.filter(id => !isAnswered(id)).length;
+  if(blanks > 0 && !confirm('فيه ' + blanks + ' سؤال من غير إجابة، وهيتحسبوا غلط.\nتحب تعرض النتيجة؟')) return;
+  finish();
+};
+$('quit-btn').onclick = () => {
+  if(confirm('تحب تخلص وتشوف نتيجتك؟ الأسئلة اللي مش جاوبتها هتتحسب غلط.')) finish();
+};
+
+document.addEventListener('keydown', e => {
+  if(!$('screen-quiz').classList.contains('active') || !state) return;
+  const q = BY_ID[state.ids[state.i]];
+  if(e.key === 'ArrowLeft'){ $('next-btn').click(); }
+  else if(e.key === 'ArrowRight'){ if(!$('prev-btn').disabled) $('prev-btn').click(); }
+  else if(q.s === 'tf' || q.s === 'mcq'){
+    const map = q.s === 'tf' ? {'1':'T','2':'F','t':'T','f':'F'} : {'1':0,'2':1,'3':2,'4':3,'a':0,'b':1,'c':2,'d':3};
+    const k = map[e.key.toLowerCase()];
+    if(k !== undefined){
+      const btn = [...document.querySelectorAll('#qbody .opt')].find(o => o.dataset.v === String(k));
+      if(btn) btn.click();
+    }
+  }
+});
+
+/* ---------- results ---------- */
+function finish(){
+  let right = 0, wrong = 0, blank = 0;
+  state.ids.forEach(id => {
+    const q = BY_ID[id];
+    if(!isAnswered(id)){ blank++; return; }
+    if(isCorrect(q, state.ans[id])) right++; else wrong++;
+  });
+  const total = state.ids.length;
+  const pct = Math.round(right / total * 100);
+
+  $('score-big').textContent = right;
+  $('score-sub').textContent = 'من ' + total;
+  $('ring').style.setProperty('--p', pct);
+  $('st-right').textContent = right;
+  $('st-wrong').textContent = wrong;
+  $('st-blank').textContent = blank;
+
+  let msg;
+  if(pct >= 90) msg = 'ممتاز! ' + pct + '% — جاهز للامتحان.';
+  else if(pct >= 75) msg = 'كويس جدًا، ' + pct + '%. راجع الغلطات وهتكون تمام.';
+  else if(pct >= 50) msg = 'محتاج مراجعة، ' + pct + '%. ابدأ بالأسئلة اللي تحت.';
+  else msg = pct + '% — ابدأ مراجعة المحاضرات، وبعدين عيد الاختبار.';
+  $('score-msg').textContent = msg;
+  $('res-name').innerHTML = 'نتيجة <span>' + esc(state.name || '') + '</span>';
+
+  const wrongIds = state.ids.filter(id => !isCorrect(BY_ID[id], state.ans[id]));
+  $('tab-wrong').textContent = 'الغلط (' + wrongIds.length + ')';
+  $('tab-all').textContent = 'كل الأسئلة (' + total + ')';
+  setTab(wrongIds.length ? 'wrong' : 'all');
+  clearSave();
+  show('result');
+  reportFinish(right, total, pct);
+}
+
+function reviewHtml(ids){
+  if(ids.length === 0) return '<p class="muted" style="text-align:center;padding:10px 0">مفيش ولا غلطة 👏</p>';
+  return ids.map((id, n) => {
+    const q = BY_ID[id], a = state.ans[id];
+    const ok = isCorrect(q, a);
+    const verdict = ok ? '<span class="verdict ok">صح</span>'
+      : (isAnswered(id) ? '<span class="verdict no">غلط</span>' : '<span class="verdict no">مش جاوبت</span>');
+    let lines = '';
+    if(q.s === 'tf' || q.s === 'mcq'){
+      const mine = a ? a.v : null;
+      let mineTxt = '—';
+      if(q.s === 'tf' && (mine === 'T' || mine === 'F')) mineTxt = mine === 'T' ? 'True' : 'False';
+      if(q.s === 'mcq' && typeof mine === 'number') mineTxt = letter(mine) + '. ' + q.o[mine];
+      const correctTxt = q.s === 'tf' ? (q.a === 'T' ? 'True' : 'False') : letter(q.a) + '. ' + q.o[q.a];
+      lines = '<div class="rv-line">إجابتك: <span class="v">' + esc(mineTxt) + '</span></div>'
+            + '<div class="rv-line correct">الصح: <span class="v">' + esc(correctTxt) + '</span></div>';
+    } else {
+      const mineTxt = !isAnswered(id) ? '—' : (a.v === 'right' ? 'قلت إنها صح' : 'قلت إنها غلط');
+      lines = '<div class="rv-line">إجابتك: <span class="v">' + esc(mineTxt) + '</span></div>'
+            + '<div class="model"><h4>الإجابة النموذجية</h4>' + modelHtml(q) + '</div>';
+    }
+    return '<div class="rv">'
+      + '<div class="rv-head"><span class="rv-num">#' + (n+1) + '</span>'
+      + '<span class="tag lec" style="margin:0">' + esc(q.l) + '</span>' + verdict + '</div>'
+      + '<p class="rv-q">' + esc(q.q) + '</p>' + lines + '</div>';
+  }).join('');
+}
+function setTab(which){
+  $('tab-wrong').classList.toggle('active', which === 'wrong');
+  $('tab-all').classList.toggle('active', which === 'all');
+  if(which === 'all') $('review').innerHTML = reviewHtml(state.ids.slice());
+  else {
+    const wrongIds = state.ids.filter(id => !isCorrect(BY_ID[id], state.ans[id]));
+    $('review').innerHTML = reviewHtml(wrongIds);
+  }
+}
+$('tab-wrong').onclick = () => setTab('wrong');
+$('tab-all').onclick = () => setTab('all');
+
+$('again-btn').onclick = () => {
+  state.i = 0; state.ans = {}; state.note = {}; state.at = Date.now();
+  revealed = {};
+  startRun(true);            // نفس الشخص، جولة جديدة: من غير رسالة دخول تانية
+  save(); show('quiz'); renderQ();
+};
+$('new-btn').onclick = () => {
+  clearSave(); state = null;
+  srcSel = 'all'; lecSel = null; typeSel = 'all'; selCount = 25; secOpen = false; capNote('');
+  nameInvalid(false);
+  buildSources(); buildSections(); buildTypes(); buildCount(); checkResume(); show('start');
+};
+
+/* ---------- resume ---------- */
+function checkResume(){
+  let saved = null;
+  try{ saved = JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){}
+  const b = $('resume-banner');
+  if(!saved || !saved.ids || !saved.ids.length){ b.classList.add('hidden'); return; }
+  $('resume-text').textContent = 'عندك اختبار لسه مخلصوش — سؤال ' + (saved.i+1) + ' من ' + saved.ids.length;
+  b.classList.remove('hidden');
+  $('resume-btn').onclick = () => {
+    state = { ids: saved.ids, i: saved.i || 0, ans: saved.ans || {}, note: saved.note || {},
+      src: saved.src || 'all', lec: saved.lec || null, type: saved.type || 'all',
+      name: saved.name || loadName() || 'مش محدد', at: saved.at || Date.now() };
+    revealed = {};
+    runId = newRunId(); sentStart = true; sentFinish = false;
+    show('quiz'); renderQ();
+  };
+  $('discard-btn').onclick = () => { clearSave(); b.classList.add('hidden'); };
+}
+
+/* ---------- boot ---------- */
+$('hero-badge').textContent = BANK.length + ' سؤال · 3 مصادر · 4 أنواع';
+$('name-input').value = loadName();
+$('name-input').addEventListener('input', () => nameInvalid(false));
+$('name-input').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); $('start-btn').click(); }
+});
+buildSources();
+buildSections();
+buildTypes();
+buildCount();
+checkResume();
+</script>
+</body>
+</html>

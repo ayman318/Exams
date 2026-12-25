@@ -1,0 +1,10 @@
+{
+  "name": "scientific-research-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Quiz bank with a Vercel serverless function that reports entries and results to Telegram",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "dev": "vercel dev"
+  }
+}
