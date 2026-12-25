@@ -2,13 +2,19 @@
 
 /**
  * POST /api/report
- * يستقبل نتيجة الاختبار من المتصفح ويبعتها رسالة على تيليجرام من البوت بتاع صاحب الموقع.
+ * يستقبل بداية/نهاية الاختبار من المتصفح، ويبعتها رسالة على تيليجرام،
+ * ويسجل النتيجة في المتصدرين والإحصائيات لو التخزين متظبط.
  *
  * متغيرات البيئة:
- *   TELEGRAM_BOT_TOKEN  (مطلوب)  التوكن اللي BotFather بيديه
- *   TELEGRAM_CHAT_ID    (اختياري) لو مش موجود، بنجيبه من getUpdates وبنكاشه
- *   TELEGRAM_TZ         (اختياري) التوقيت في الرسالة، الافتراضي Africa/Cairo
+ *   TELEGRAM_BOT_TOKEN        (مطلوب)  التوكن اللي BotFather بيديه
+ *   TELEGRAM_CHAT_ID          (اختياري) لو مش موجود، بنجيبه من getUpdates وبنكاشه
+ *   TELEGRAM_TZ               (اختياري) التوقيت في الرسالة، الافتراضي Africa/Cairo
+ *   UPSTASH_REDIS_REST_URL    (اختياري) تخزين المتصدرين والإحصائيات
+ *   UPSTASH_REDIS_REST_TOKEN  (اختياري)
  */
+
+const crypto = require('crypto');
+const store = require('../lib/store.js');
 
 const API = 'https://api.telegram.org';
 const TZ = process.env.TELEGRAM_TZ || 'Africa/Cairo';
@@ -46,7 +52,7 @@ function esc(s) {
 }
 
 function clip(s, n) {
-  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const t = String(s == null ? '' : s).replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
   return t.length > n ? t.slice(0, n - 1) + '…' : t;
 }
 
@@ -79,16 +85,24 @@ function duration(sec) {
   return Math.floor(m / 60) + ' ساعة و' + (m % 60) + ' دقيقة';
 }
 
+function modeText(m) {
+  if (m === 'exam') return 'امتحان';
+  if (m === 'review') return 'مراجعة الغلط';
+  return 'تدريب';
+}
+
 function startText(b) {
   const lines = [
     '🟡 <b>حد بدأ الاختبار</b>',
-    'الاسم: <b>' + esc(clip(b.name, 40) || 'بدون اسم') + '</b>',
-    'المصدر: ' + esc(clip(b.source, 60) || 'مش محدد'),
-    'النوع: ' + esc(clip(b.types, 40) || 'مش محدد'),
-    'عدد الأسئلة: ' + num(b.total, 1000),
-    'الوقت: ' + esc(when(b.startedAt))
+    'الاسم: <b>' + esc(clip(b.name, 40) || 'بدون اسم') + '</b>'
   ];
-  if (b.lecture) lines.splice(3, 0, 'المحاضرة: ' + esc(clip(b.lecture, 60)));
+  if (b.subName) lines.push('المادة: ' + esc(clip(b.subName, 60)));
+  lines.push('المصدر: ' + esc(clip(b.source, 60) || 'مش محدد'));
+  if (b.lecture) lines.push('المحاضرة: ' + esc(clip(b.lecture, 60)));
+  lines.push('النوع: ' + esc(clip(b.types, 40) || 'مش محدد'));
+  if (b.mode === 'exam') lines.push('الوضع: امتحان بمؤقت');
+  lines.push('عدد الأسئلة: ' + num(b.total, 1000));
+  lines.push('الوقت: ' + esc(when(b.startedAt)));
   return lines.join('\n');
 }
 
@@ -98,14 +112,17 @@ function finishText(b) {
   const pct = total > 0 ? Math.round((score / total) * 100) : num(b.percentage, 100);
   const lines = [
     '🟢 <b>خلص الاختبار</b>',
-    'الاسم: <b>' + esc(clip(b.name, 40) || 'بدون اسم') + '</b>',
-    'النتيجة: <b>' + score + ' من ' + total + '</b> (' + pct + '%)',
-    'المصدر: ' + esc(clip(b.source, 60) || 'مش محدد'),
-    'النوع: ' + esc(clip(b.types, 40) || 'مش محدد'),
-    'المدة: ' + esc(duration(b.timeTakenSec)),
-    'الوقت: ' + esc(when(b.finishedAt))
+    'الاسم: <b>' + esc(clip(b.name, 40) || 'بدون اسم') + '</b>'
   ];
-  if (b.lecture) lines.splice(4, 0, 'المحاضرة: ' + esc(clip(b.lecture, 60)));
+  if (b.subName) lines.push('المادة: ' + esc(clip(b.subName, 60)));
+  lines.push('النتيجة: <b>' + score + ' من ' + total + '</b> (' + pct + '%)');
+  lines.push('المصدر: ' + esc(clip(b.source, 60) || 'مش محدد'));
+  if (b.lecture) lines.push('المحاضرة: ' + esc(clip(b.lecture, 60)));
+  lines.push('النوع: ' + esc(clip(b.types, 40) || 'مش محدد'));
+  if (b.mode === 'exam') lines.push('الوضع: امتحان بمؤقت');
+  if (b.mode === 'review') lines.push('الوضع: مراجعة الغلط');
+  lines.push('المدة: ' + esc(duration(b.timeTakenSec)));
+  lines.push('الوقت: ' + esc(when(b.finishedAt)));
   return lines.join('\n');
 }
 
@@ -182,6 +199,93 @@ function mask(id) {
   return s.length <= 4 ? '***' : s.slice(0, 4) + '***';
 }
 
+/* ---------- التخزين: المتصدرين + الإحصائيات ---------- */
+
+async function recordFinish(body, runId) {
+  if (!store.configured()) return { stored: false, reason: 'no_store' };
+
+  const sub = clip(body.sub, 12) || 's1';
+  const subName = clip(body.subName, 60) || sub;
+  const kQ = 'quiz:st:' + sub + ':qs';
+  const kW = 'quiz:st:' + sub + ':qw';
+  const kL = 'quiz:st:' + sub + ':ls';
+  const kLW = 'quiz:st:' + sub + ':lw';
+  const lbSub = 'quiz:lb:' + sub;
+
+  const name = clip(body.name, 40);
+  const total = num(body.total, 1000);
+  const score = Math.min(num(body.score, 1000), total || 1000);
+  const pct = total > 0 ? Math.round((score / total) * 100) : num(body.percentage, 100);
+  const secs = num(body.timeTakenSec, 86400);
+  const mode = body.mode === 'exam' ? 'exam' : body.mode === 'review' ? 'review' : 'practice';
+  const qs = Array.isArray(body.qs) ? body.qs.slice(0, 200) : [];
+
+  const cmds = [];
+  const doneIds = new Set();
+  const lecs = new Set();
+  for (const it of qs) {
+    if (!it || typeof it !== 'object') continue;
+    const qid = num(it.i, 999999);
+    if (!qid || doneIds.has(qid)) continue;
+    doneIds.add(qid);
+    const ok = it.ok === true;
+    cmds.push(['HINCRBY', store.KEY.qSeen, String(qid), '1']);
+    if (!ok) cmds.push(['HINCRBY', store.KEY.qWrong, String(qid), '1']);
+    cmds.push(['HINCRBY', kQ, String(qid), '1']);
+    if (!ok) cmds.push(['HINCRBY', kW, String(qid), '1']);
+    const lec = clip(it.l, 60);
+    if (lec && lecs.size < 40) {
+      if (!lecs.has(lec)) lecs.add(lec);
+      cmds.push(['HINCRBY', kL, lec, '1']);
+      if (!ok) cmds.push(['HINCRBY', kLW, lec, '1']);
+      const lecGlobal = clip(subName + ' · ' + lec, 90);
+      cmds.push(['HINCRBY', store.KEY.lSeen, lecGlobal, '1']);
+      if (!ok) cmds.push(['HINCRBY', store.KEY.lWrong, lecGlobal, '1']);
+    }
+  }
+
+  cmds.push(['HINCRBY', store.KEY.meta, 'attempts', '1']);
+  cmds.push(['HSET', store.KEY.meta, 'last', new Date().toISOString()]);
+
+  let entryId = null;
+  // محاولة أقل من ٥ أسئلة بتتحسب لو الطالب حل المادة كلها (مادة صغيرة)
+  const ranked = mode !== 'review' && (total >= 5 || body.full === true) && !!name;
+  if (ranked) {
+    entryId = crypto.randomUUID();
+    const z = pct * 1000000 + Math.min(total, 999) * 1000 + (999 - Math.min(secs, 998));
+    const entry = {
+      n: name, s: score, t: total, p: pct, m: mode,
+      d: secs, at: new Date().toISOString(), src: clip(body.source, 40),
+      sub: sub, sn: subName
+    };
+    const json = JSON.stringify(entry);
+    // لوحة المادة بتقبل أي محاولة كاملة (حتى لو المادة صغيرة).
+    // لوحة «كل المواد» بتقبل من ٥ أسئلة وطالع بس، عشان المحاولات تبقى متقاربة.
+    if (total >= 5) cmds.push(['ZADD', store.KEY.lb, String(z), entryId]);
+    cmds.push(['ZADD', lbSub, String(z), entryId]);
+    cmds.push(['HSET', store.KEY.lbData, entryId, json]);
+    cmds.push(['ZREMRANGEBYRANK', store.KEY.lb, '0', '-501']);
+    cmds.push(['ZREMRANGEBYRANK', lbSub, '0', '-501']);
+  }
+
+  try {
+    if (cmds.length) await store.exec(cmds, 6000);
+  } catch (e) {
+    return { stored: false, reason: e && e.code ? e.code : 'store_error' };
+  }
+
+  let rank = null, grank = null;
+  if (entryId) {
+    try {
+      const r = await store.zrevrank(lbSub, entryId);
+      if (r != null && r < 500) rank = r + 1;
+      const g = await store.zrevrank(store.KEY.lb, entryId);
+      if (g != null && g < 500) grank = g + 1;
+    } catch (e) { /* الرتبة مش أساسية */ }
+  }
+  return { stored: true, rank, grank, sub };
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
@@ -197,7 +301,8 @@ module.exports = async function handler(req, res) {
       hasToken: !!String(process.env.TELEGRAM_BOT_TOKEN || '').trim(),
       hasChatIdEnv: !!String(process.env.TELEGRAM_CHAT_ID || '').trim(),
       cachedChatId: chatCache.id ? mask(chatCache.id) : null,
-      timezone: TZ
+      timezone: TZ,
+      store: store.configured()
     });
     return;
   }
@@ -239,9 +344,25 @@ module.exports = async function handler(req, res) {
 
   const runId = clip(body.runId, 60) || 'no-run';
   const key = runId + ':' + event;
+
+  // منع التكرار: في الكاش المحلي، وكمان في التخزين لو موجود (بيشتغل مع أكتر من instance)
   if (!firstTime(key)) {
     res.status(200).json({ ok: true, deduped: true, event });
     return;
+  }
+  if (store.configured()) {
+    try {
+      const first = await store.set('quiz:done:' + key, '1', { nx: true, ex: 7200 });
+      if (first === null) {
+        res.status(200).json({ ok: true, deduped: true, event });
+        return;
+      }
+    } catch (e) { /* لو التخزين واقع، نكمل */ }
+  }
+
+  let stored = { stored: false, reason: 'skipped' };
+  if (event === 'finish') {
+    stored = await recordFinish(body, runId);
   }
 
   try {
@@ -253,7 +374,17 @@ module.exports = async function handler(req, res) {
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true }
     });
-    res.status(200).json({ ok: true, sent: true, event, chatIdSource: chat.source });
+    res.status(200).json({
+      ok: true,
+      sent: true,
+      event,
+      chatIdSource: chat.source,
+      stored: stored.stored,
+      storeReason: stored.stored ? undefined : stored.reason,
+      rank: stored.rank || null,
+      grank: stored.grank || null,
+      subject: stored.sub || null
+    });
   } catch (err) {
     forget(key); // نسمح بمحاولة تانية لو الإرسال فشل
     const status = err instanceof HttpError ? err.status : 500;
@@ -262,7 +393,10 @@ module.exports = async function handler(req, res) {
       ok: false,
       error: code,
       message: err && err.message ? err.message : 'خطأ غير متوقع',
-      hint: hintFor(code)
+      hint: hintFor(code),
+      stored: stored.stored,
+      rank: stored.rank || null,
+      grank: stored.grank || null
     });
   }
 };
