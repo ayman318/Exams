@@ -21,6 +21,8 @@ const parse = require('../lib/parse.js');
 const subjects = require('../lib/subjects.js');
 const purge = require('../lib/purge.js');
 const menu = require('../lib/menu.js');
+const manage = require('../lib/manage.js');
+const live = require('../lib/live.js');
 const { webhookSecret } = require('../lib/secret.js');
 
 const API = 'https://api.telegram.org';
@@ -87,7 +89,14 @@ async function homeView() {
   const counts = await custom.counts();
   const list = await subjects.list();
   const lecture = await custom.getLecture();
-  return menu.homeView({ cur, added: counts[cur.id] || 0, subjectsCount: list.length, lecture });
+  let paused = false;
+  let online = 0;
+  try { paused = await live.paused(); } catch (e) { paused = false; }
+  try { online = await live.online(); } catch (e) { online = 0; }
+  return menu.homeView({
+    cur, added: counts[cur.id] || 0, subjectsCount: list.length, lecture,
+    paused: paused, online: online
+  });
 }
 
 async function subjectsView(page, mode) {
@@ -356,7 +365,7 @@ async function handleCommand(token, chatId, text) {
   }
 
   if (cmd === 'list') {
-    const v = await listView(0, 'view');
+    const v = await listView(0, 'manage');
     await reply(token, chatId, v.text, v.keyboard);
     return;
   }
@@ -470,6 +479,9 @@ async function handleCallback(token, chatId, cb) {
   const head = cut === -1 ? data : data.slice(0, cut);
   const arg = cut === -1 ? '' : data.slice(cut + 1);
 
+  // أي ضغطة زرار بتلغي أي تعديل مستني رد (الحالة القديمة بتبقى مش مفهومة)
+  try { await manage.clearPending(); } catch (e) { /* مش مشكلة */ }
+
   let answered = false;
   async function answer(text, alert) {
     if (answered) return;
@@ -570,7 +582,7 @@ async function handleCallback(token, chatId, cb) {
 
     if (head === 'list') {
       await answer('');
-      await show(token, chatId, messageId, await listView(Number(arg) || 0, 'view'));
+      await show(token, chatId, messageId, await listView(Number(arg) || 0, 'manage'));
       return;
     }
 
@@ -618,6 +630,93 @@ async function handleCallback(token, chatId, cb) {
       const view = await restoreSubject();
       await answer('');
       await show(token, chatId, messageId, view);
+      return;
+    }
+
+    if (head === 'q') {
+      const card = await manage.cardFor(Number(arg));
+      if (!card) {
+        await answer('السؤال ده مش موجود خلاص.', true);
+        await show(token, chatId, messageId, await listView(0, 'manage'));
+        return;
+      }
+      await answer('');
+      await show(token, chatId, messageId, card);
+      return;
+    }
+
+    if (head === 'qe') {
+      const cut2 = arg.indexOf(':');
+      const id = Number(cut2 === -1 ? arg : arg.slice(0, cut2));
+      const field = cut2 === -1 ? '' : arg.slice(cut2 + 1);
+      const r = await manage.beginEdit(id, field);
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'qm') {
+      const r = await manage.beginMove(Number(arg));
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'mv') {
+      const cut2 = arg.indexOf(':');
+      const id = Number(cut2 === -1 ? arg : arg.slice(0, cut2));
+      const sub = cut2 === -1 ? '' : arg.slice(cut2 + 1);
+      const r = await manage.beginMoveTo(id, sub);
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'qd') {
+      const q = await custom.find(Number(arg));
+      if (!q) {
+        await answer('السؤال ده مش موجود خلاص.', true);
+        await show(token, chatId, messageId, await listView(0, 'manage'));
+        return;
+      }
+      await answer('');
+      await show(token, chatId, messageId, menu.confirmQuestionView(q, 'q:' + q.i));
+      return;
+    }
+
+    if (head === 'pause') {
+      const now = !(await live.paused());
+      await live.setPaused(now);
+      await answer(now ? 'الموقع اتقفل مؤقتاً. الطلبة مش هيبدأوا اختبار جديد.' : 'الموقع رجع مفتوح للطلبة.', true);
+      await show(token, chatId, messageId, await homeView());
+      return;
+    }
+
+    if (head === 'live') {
+      const n = await live.online();
+      await answer('فاتحين الموقع دلوقتي: ' + n, true);
+      await show(token, chatId, messageId, await homeView());
+      return;
+    }
+
+    if (head === 'rlmenu') {
+      const r = await manage.beginLectureRename();
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'rl') {
+      const r = await manage.beginLectureRenameAt(Number(arg));
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'srn') {
+      const r = await manage.beginSubjectRename();
+      await answer('');
+      await show(token, chatId, messageId, r.view);
       return;
     }
 
@@ -710,11 +809,19 @@ module.exports = async function handler(req, res) {
       if (text.length > MAX_TEXT) {
         await reply(token, chatId, 'الرسالة طويلة أوي. قسّمها على رسالتين، أو ابعتها كملف.');
       } else if (text.trim().startsWith('/')) {
+        await manage.clearPending();
         await handleCommand(token, chatId, text);
       } else {
-        await store.del(PENDING_KEY);   // أي رسالة عادية بتلغي حذف مستني تأكيد
-        const parsed = parse.parseText(text);
-        await storeQuestions(parsed, chatId, token);
+        const pending = await manage.getPending();
+        if (pending) {
+          // فيه حقل مستني رد: الرسالة دي هي القيمة الجديدة
+          const r = await manage.applyText(pending, text);
+          await reply(token, chatId, r.view.text, r.view.keyboard);
+        } else {
+          await store.del(PENDING_KEY);   // أي رسالة عادية بتلغي حذف مستني تأكيد
+          const parsed = parse.parseText(text);
+          await storeQuestions(parsed, chatId, token);
+        }
       }
     }
     res.status(200).json({ ok: true });

@@ -15,6 +15,7 @@
 
 const crypto = require('crypto');
 const store = require('../lib/store.js');
+const live = require('../lib/live.js');
 
 const API = 'https://api.telegram.org';
 const TZ = process.env.TELEGRAM_TZ || 'Africa/Cairo';
@@ -339,6 +340,14 @@ module.exports = async function handler(req, res) {
   const event = body.event === 'start' ? 'start' : body.event === 'finish' ? 'finish' : null;
   if (!event) {
     res.status(400).json({ ok: false, error: 'unknown_event', message: 'event لازم يكون start أو finish' });
+    return;
+  }
+
+  // الموقع متوقف مؤقتاً: مفيش محاولات جديدة بتتسجل ومفيش إشعارات بتتبعت
+  let isPaused = false;
+  try { isPaused = await live.paused(); } catch (e) { isPaused = false; }
+  if (isPaused) {
+    res.status(200).json({ ok: true, paused: true, stored: false, event: event });
     return;
   }
 
