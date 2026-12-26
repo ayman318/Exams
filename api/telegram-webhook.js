@@ -103,9 +103,11 @@ async function homeView() {
   try { paused = await live.paused(); } catch (e) { paused = false; }
   try { online = await live.online(); } catch (e) { online = 0; }
   try { next = await manage.chosenGroup(cur.id); } catch (e) { next = ''; }
+  let gone = 0;
+  try { gone = (await subjects.deletedAll()).length; } catch (e) { gone = 0; }
   return menu.homeView({
     cur, added: counts[cur.id] || 0, total: total, hidden: hidden,
-    subjectsCount: list.length, lecture,
+    subjectsCount: list.length, deleted: gone, lecture,
     paused: paused, online: online, next: next
   });
 }
@@ -119,7 +121,9 @@ async function subjectsView(page, mode) {
   for (const s of list) {
     try { totals[s.id] = (await anyq.visible(s.id)).length; } catch (e) { totals[s.id] = counts[s.id] || 0; }
   }
-  return menu.subjectsView({ cur, list, counts: totals, page, mode });
+  let gone = 0;
+  try { gone = (await subjects.deletedAll()).length; } catch (e) { gone = 0; }
+  return menu.subjectsView({ cur, list, counts: totals, page, mode, deleted: gone });
 }
 
 async function listView(page, mode) {
@@ -217,49 +221,99 @@ async function setPending(p) {
 async function deleteSubject(id) {
   const found = await subjects.find(id);
   if (!found) {
-    return menu.noticeView('⚠️ المادة <code>' + esc(id) + '</code> مش موجودة خلاص.\nيمكن اتحذفت قبل كده.', [
-      [menu.btn('🧹 المواد', 'delpick:0'), menu.btn('🏠 القائمة', 'home')]
-    ]);
-  }
-  if (found.builtin) {
-    // أسئلة البنك الأصلي في الملف، فحذف المادة = إخفاء كل أسئلتها (وترجع في أي وقت)
-    const vis = await anyq.visible(found.id);
-    const ids = vis.map(q => q.i);
-    await store.set(UNDO_KEY, JSON.stringify({ sub: found, hidden: ids, at: Date.now() }), { ex: 3600 });
-    let n = 0;
-    for (const q of vis) {
-      try { await anyq.hide(q.i); n++; } catch (e) { /* نكمل */ }
-    }
-    await store.del(PENDING_KEY);
-    return menu.noticeView([
-      '🙈 <b>اتخبى ' + n + ' سؤال من مادة «' + esc(found.name) + '»</b> (' + esc(found.id) + ')',
-      'أسئلة المادة الأصلية في <code>questions.js</code>، فمش بتتشال من الملف.',
-      'المادة نفسها فضلت موجودة، ومفيش أسئلة ظاهرة فيها دلوقتي.',
-      'كل الأسئلة بترجع من «🙈 المخفية»، أو بزرار «استرجاع» تحت (متاح ساعة).',
-      'نتايج المتصدرين والإحصائيات زي ما هي.'
-    ].join('\n'), [
-      [menu.btn('↩️ استرجاع الأسئلة', 'restore'), menu.btn('🙈 المخفية', 'blh:0')],
+    return menu.noticeView('⚠️ المادة <code>' + esc(id) + '</code> مش موجودة خلاص.\nيمكن اتحذفت قبل كده، شوف «🗂️ المواد المحذوفة».', [
+      [menu.btn('🗂️ المواد المحذوفة', 'dsubdel:0'), menu.btn('🧹 حذف مادة', 'delpick:0')],
       [menu.btn('🏠 القائمة', 'home')]
     ]);
   }
-  const qs = await custom.list(found.id);
-  await store.set(UNDO_KEY, JSON.stringify({ sub: found, questions: qs, at: Date.now() }), { ex: 3600 });
-  const removed = await custom.removeAll(found.id);
-  let purged = { boardRows: 0, lectureRows: 0 };
-  try { purged = await purge.purgeSubject(found.id, found.name, qs.map(q => q.i)); } catch (e) { /* نكمل */ }
-  const wasCurrent = await subjects.current();
-  await subjects.remove(found.id);
-  if (wasCurrent.id === found.id) await subjects.setCurrent('s1');
+  // الحذف = المادة نفسها تختفي. أسئلتها بتفضل زي ما هي، ومش بنخفيها هنا،
+  // عشان لو رجّعتها ترجع بنفس حالتها. بنسجّل بس اللي كان مخفي وقت الحذف
+  // عشان لو جاي من نسخة قديمة (كانت بتخفي الأسئلة) ترجع ظاهرة مع الاسترجاع.
+  const qs = await anyq.list(found.id);
+  const vis = qs.filter(q => !q.hidden).length;
+  const hid = qs.filter(q => q.hidden).map(q => q.i);
+  // نتايج المادة بتتشال من المتصدرين والإحصائيات كمان، وبنحتفظ بصورة منها
+  // عشان ترجع زي ما هي لو رجّعت المادة.
+  let stats = null;
+  try { stats = await purge.takeSubjectStats(found.id, found.name, qs.map(q => q.i)); } catch (e) { stats = null; }
+  await subjects.markDeleted(found.id, { hid: hid, stats: stats });
   await store.del(PENDING_KEY);
-  return menu.noticeView([
+  const rest = await subjects.list();
+  const cur = await subjects.current();
+
+  const lines = [
     '🗑️ <b>اتحذفت مادة «' + esc(found.name) + '»</b> (' + esc(found.id) + ')',
-    'اتشال منها ' + removed.length + ' سؤال مضاف.',
-    'واتشال كمان ' + purged.boardRows + ' صف من لوحة المتصدرين، و ' + purged.lectureRows + ' سطر من إحصائيات المحاضرات.',
-    '',
-    'لو ده كان بالغلط: زرار «استرجاع» تحت (متاح ساعة).',
-    'بيرجّع المادة وأسئلتها، لكن نتايج الطلبة اللي كانت اتسجلت مش بترجع.'
-  ].join('\n'), [
-    [menu.btn('↩️ استرجاع المادة', 'restore'), menu.btn('🏠 القائمة', 'home')]
+    'المادة اختفت من الموقع ومن كل قوايم البوت.',
+    'أسئلتها (' + vis + ') مش هتظهر للطلبة، ومحفوظة زي ما هي.',
+    'ونتايجها اتشالت من المتصدرين والإحصائيات، ومحفوظة معاها عشان ترجع لو رجّعتها.'
+  ];
+  if (hid.length) lines.push('وفيها ' + hid.length + ' سؤال كان مخفي، ويرجع ظاهر مع الاسترجاع.');
+  lines.push('');
+  if (!rest.length) {
+    lines.push('مفيش مواد تانية دلوقتي. اعمل مادة بأمر <code>/subject الاسم</code>، أو رجّع مادة من «🗂️ المواد المحذوفة».');
+  } else {
+    lines.push('المادة الحالية بقت «' + esc(cur.name) + '».');
+  }
+  lines.push('غلط؟ زرار «↩️ رجّع المادة» بيرجّعها بأسئلتها في أي وقت.');
+  return menu.noticeView(lines.join('\n'), [
+    [menu.btn('↩️ رجّع المادة', 'dsubun:' + found.id)],
+    [menu.btn('🗂️ المواد المحذوفة', 'dsubdel:0'), menu.btn('🏠 القائمة', 'home')]
+  ]);
+}
+
+/** شاشة المواد المحذوفة: كل واحدة بعدد أسئلتها. */
+async function deletedScreen(page) {
+  const recs = await subjects.deletedAll();
+  const list = [];
+  for (const r of recs) {
+    let count = 0, hidden = 0;
+    try {
+      const qs = await anyq.list(r.id);
+      count = qs.filter(q => !q.hidden).length;
+      hidden = qs.filter(q => q.hidden).length;
+    } catch (e) { count = 0; }
+    list.push({ id: r.id, name: r.name || r.id, builtin: !!r.builtin, count: count, hidden: hidden });
+  }
+  list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  return menu.deletedSubjectsView({ list, page: Number(page) || 0 });
+}
+
+/** الاسترجاع نفسه: المادة ترجع، وأسئلتها اللي كانت مخفية ترجع ظاهرة. */
+async function restoreCore(rec) {
+  await subjects.undelete(rec.id);
+  let back = 0;
+  try { back = await anyq.unhideMany(rec.hid || []); } catch (e) { back = 0; }
+  try { await purge.putSubjectStats(rec.stats); } catch (e) { /* نكمل */ }
+  return back;
+}
+
+/** استرجاع مادة محذوفة بضغطة: المادة ترجع، وأسئلتها اللي كانت مخفية ترجع ظاهرة. */
+async function restoreOne(ref) {
+  const key = String(ref == null ? '' : ref).trim().toLowerCase();
+  const recs = await subjects.deletedAll();
+  const rec = recs.find(x => String(x.id).toLowerCase() === key || String(x.name || '').toLowerCase() === key);
+  if (!rec) {
+    return menu.noticeView('مفيش مادة محذوفة بالرقم أو الاسم ده.\nشوف القايمة من «🗂️ المواد المحذوفة».', [
+      [menu.btn('🗂️ المواد المحذوفة', 'dsubdel:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  const back = await restoreCore(rec);
+  try { await subjects.setCurrent(rec.id); } catch (e) { /* نكمل */ }
+  const subj = (await subjects.find(rec.id)) || { id: rec.id, name: rec.name };
+  let vis = 0;
+  try { vis = (await anyq.list(subj.id)).filter(q => !q.hidden).length; } catch (e) { vis = 0; }
+
+  const lines = [
+    '↩️ <b>رجعت مادة «' + esc(subj.name) + '»</b> (' + esc(subj.id) + ')',
+    'ظاهرة تاني للطلبة وفي قوايم البوت، وفيها ' + vis + ' سؤال.',
+    back ? 'ورجع ' + back + ' سؤال كان مخفي ظاهر تاني.' : '',
+    'ورجعت نتايجها في المتصدرين والإحصائيات.',
+    'وبقت هي المادة الحالية.',
+    'هتظهر في الموقع خلال ثواني.'
+  ].filter(Boolean);
+  return menu.noticeView(lines.join('\n'), [
+    [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🗂️ المحذوفة', 'dsubdel:0')],
+    [menu.btn('🏠 القائمة', 'home')]
   ]);
 }
 
@@ -313,7 +367,7 @@ async function undoBatch() {
   ]);
 }
 
-async function restoreSubject() {
+async function restoreLegacy() {
   let snap = null;
   try { snap = JSON.parse((await store.get(UNDO_KEY)) || 'null'); } catch (e) { snap = null; }
   if (snap && snap.sub && Array.isArray(snap.hidden)) {
@@ -327,7 +381,8 @@ async function restoreSubject() {
     ]);
   }
   if (!snap || !snap.sub) {
-    return menu.noticeView('مفيش مادة محذوفة قابلة للاسترجاع. (الاسترجاع متاح لمدة ساعة بعد الحذف.)', [
+    return menu.noticeView('مفيش مواد محذوفة دلوقتي.\nلما تحذف مادة هتلاقيها في «🗂️ المواد المحذوفة»، وترجّعها من هناك في أي وقت.', [
+      [menu.btn('🗂️ المواد المحذوفة', 'dsubdel:0')],
       [menu.btn('🏠 القائمة', 'home')]
     ]);
   }
@@ -375,8 +430,22 @@ function summaryText(res, skipped, errors, subj, pickedGroup) {
   return lines.join('\n');
 }
 
+async function findDeleted(ref) {
+  const key = String(ref == null ? '' : ref).trim().toLowerCase();
+  if (!key) return null;
+  const recs = await subjects.deletedAll();
+  return recs.find(x => String(x.id).toLowerCase() === key || String(x.name || '').toLowerCase() === key) || null;
+}
+
 async function resolveSubject(parsed) {
   if (parsed.subject) {
+    // مادة محذوفة بنفس الاسم؟ بنرجّعها بأسئلتها بدل ما نعمل واحدة جديدة فاضية
+    const gone = await findDeleted(parsed.subject);
+    if (gone) {
+      await restoreCore(gone);
+      await subjects.setCurrent(gone.id);
+      return { subject: await subjects.current(), created: false, restored: true };
+    }
     const made = await subjects.create(parsed.subject);
     if (made.error) return { subject: await subjects.current(), created: false };
     await subjects.setCurrent(made.subject.id);
@@ -395,6 +464,14 @@ async function storeQuestions(parsed, chatId, token) {
   }
   const picked = await resolveSubject(parsed);
   const subj = picked.subject;
+  if (!subj || subj.none) {
+    await reply(token, chatId, 'مفيش مواد دلوقتي، فمش عارف أحفظ الأسئلة فين.\n' +
+      'اعمل مادة بأمر <code>/subject الاسم</code>، أو رجّع مادة من «🗂️ المواد المحذوفة».', menu.kb([
+      [menu.btn('🗂️ المواد المحذوفة', 'dsubdel:0')],
+      [menu.btn('🎛️ لوحة التحكم', 'home')]
+    ]));
+    return;
+  }
   // المجموعة اللي اختارها من «➕ إضافة أسئلة» بتتحط على الأسئلة اللي
   // مفيهاش مجموعة صريحة. سطر # جوه الرسالة بيكسب عليها.
   const chosen = await manage.chosenGroup(subj.id);
@@ -487,6 +564,16 @@ async function handleCommand(token, chatId, text) {
       ]));
       return;
     }
+    const gone = await findDeleted(arg);
+    if (gone) {
+      const back = await restoreCore(gone);
+      await subjects.setCurrent(gone.id);
+      const v0 = await homeView();
+      v0.text = '↩️ «' + esc(gone.name) + '» كانت محذوفة، فرجّعتها بأسئلتها.' +
+        (back ? ' ورجع ' + back + ' سؤال كان مخفي ظاهر.' : '') + '\n\n' + v0.text;
+      await reply(token, chatId, v0.text, v0.keyboard);
+      return;
+    }
     const made = await subjects.create(arg);
     if (made.error) {
       await reply(token, chatId, 'الاسم مش واضح. جرّب تاني.');
@@ -577,7 +664,7 @@ async function handleCommand(token, chatId, text) {
       ]));
       return;
     }
-    const qs = found.builtin ? await anyq.visible(found.id) : await custom.list(found.id);
+    const qs = (await anyq.list(found.id)).filter(q => !q.hidden);
     await setPending({ id: found.id, name: found.name, at: Date.now() });
     const v = menu.confirmSubjectView(found, qs.length);
     await reply(token, chatId, v.text, v.keyboard);
@@ -612,7 +699,24 @@ async function handleCommand(token, chatId, text) {
   }
 
   if (cmd === 'restore') {
-    const v = await restoreSubject();
+    if (arg) {
+      const v = await restoreOne(arg);
+      await reply(token, chatId, v.text, v.keyboard);
+      return;
+    }
+    const recs = await subjects.deletedAll();
+    if (recs.length) {
+      const v = await deletedScreen(0);
+      await reply(token, chatId, v.text, v.keyboard);
+      return;
+    }
+    const v = await restoreLegacy();
+    await reply(token, chatId, v.text, v.keyboard);
+    return;
+  }
+
+  if (cmd === 'deleted') {
+    const v = await deletedScreen(0);
     await reply(token, chatId, v.text, v.keyboard);
     return;
   }
@@ -725,7 +829,7 @@ async function handleCallback(token, chatId, cb) {
         await show(token, chatId, messageId, await subjectsView(0, 'del'));
         return;
       }
-      const qs = found.builtin ? await anyq.visible(found.id) : await custom.list(found.id);
+      const qs = (await anyq.list(found.id)).filter(q => !q.hidden);
       await setPending({ id: found.id, name: found.name, at: Date.now() });
       await answer('');
       await show(token, chatId, messageId, menu.confirmSubjectView(found, qs.length));
@@ -893,8 +997,21 @@ async function handleCallback(token, chatId, cb) {
     }
 
     if (head === 'restore') {
-      const view = await restoreSubject();
+      const view = await restoreLegacy();
       await answer('');
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
+    if (head === 'dsubdel') {
+      await answer('');
+      await show(token, chatId, messageId, await deletedScreen(Number(arg) || 0));
+      return;
+    }
+
+    if (head === 'dsubun') {
+      const view = await restoreOne(arg);
+      await answer('رجعت.');
       await show(token, chatId, messageId, view);
       return;
     }

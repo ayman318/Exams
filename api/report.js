@@ -214,6 +214,13 @@ async function recordFinish(body, runId) {
 
   const sub = clip(body.sub, 12) || 's1';
   const subName = clip(body.subName, 60) || sub;
+  // مادة اتحذفت من البوت: مش بنسجل لها نتايج جديدة (أسئلتها مش على الموقع أصلاً)
+  try {
+    const gone = await subjects.deletedIds();
+    if (gone.some(x => String(x) === String(sub))) {
+      return { stored: false, reason: 'subject_deleted' };
+    }
+  } catch (e) { /* نكمل */ }
   const kQ = 'quiz:st:' + sub + ':qs';
   const kW = 'quiz:st:' + sub + ':qw';
   const kL = 'quiz:st:' + sub + ':ls';
