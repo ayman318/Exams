@@ -1,5 +1,5 @@
 /* كاش الموقع: بيخلي الاختبار يشتغل من غير نت بعد أول زيارة */
-const VERSION = 'srb-v5';
+const VERSION = 'srb-v6';
 
 const CORE = [
   '/',
@@ -63,6 +63,16 @@ self.addEventListener('fetch', event => {
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
+
+  // حالة الموقع والنبضة: شبكة بس، من غير كاش
+  // (عشان مايتخزنش «الموقع متوقف» ويفضل ظاهر بعد ما يفتح)
+  if (url.pathname === '/api/status' || url.pathname === '/api/presence') {
+    event.respondWith(fetch(req).catch(() => new Response(
+      JSON.stringify({ ok: false, error: 'offline' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )));
+    return;
+  }
 
   // الـ API: نجرب الشبكة الأول، ولو مفيش نت نرجع آخر نتيجة محفوظة
   if (url.pathname.startsWith('/api/')) {

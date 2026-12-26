@@ -271,6 +271,17 @@ textarea:focus{border-color:var(--accent)}
 .why b{display:block;font-size:12px;color:var(--accent);margin-bottom:4px;letter-spacing:.02em}
 .why span{unicode-bidi:plaintext}
 .why-btn{margin-top:12px;width:100%}
+.opt.right{border-color:var(--good);background:var(--good-soft)}
+.opt.right .k{background:var(--good);border-color:var(--good);color:#fff}
+.opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.opt.wrong .k{background:var(--bad);border-color:var(--bad);color:#fff}
+@media (prefers-color-scheme: dark){
+  .opt.right .k,.opt.wrong .k{color:#0e1317}
+}
+.opt:disabled{cursor:default}
+.verdict-line{font-size:14px;font-weight:700;margin-top:10px}
+.verdict-line.ok{color:var(--good)}
+.verdict-line.no{color:var(--bad)}
 .board-note{font-size:13.5px;margin-top:12px;text-align:center;color:var(--muted)}
 .board-note a{color:var(--accent);font-weight:700}
 </style>
@@ -358,6 +369,17 @@ textarea:focus{border-color:var(--accent)}
 
     <button class="primary big" id="start-btn">ابدأ الحل</button>
     <div class="foot">الأسئلة بالإنجليزي زي ما هي في المصدر · الواجهة عربي</div>
+  </section>
+
+  <!-- ============ PAUSED ============ -->
+  <section id="screen-paused" class="screen">
+    <div class="card" style="text-align:center;padding:28px 18px">
+      <div style="font-size:46px;line-height:1">⏸️</div>
+      <h1 style="font-size:23px;margin:12px 0 8px">الموقع متوقف مؤقتاً</h1>
+      <p class="muted" style="margin:0 0 6px">الموقع مقفول دلوقتي. جرّب تاني بعد شوية.</p>
+      <p class="muted" style="font-size:13px;margin:0">لو كنت في نص اختبار، إجاباتك محفوظة على جهازك وهتكمل من مكانها.</p>
+      <button class="ghost" id="paused-retry" style="width:100%;margin-top:16px">جرّب تاني</button>
+    </div>
   </section>
 
   <!-- ============ QUIZ ============ -->
@@ -484,6 +506,12 @@ function isCorrect(q, a){
   return a.v === 'right';
 }
 function letter(i){ return ['a','b','c','d'][i]; }
+/* غلط؟ (مش جاوبت مش غلط) */
+function isWrongPick(q, a){
+  if(!a) return false;
+  if(q.s === 'tf' || q.s === 'mcq') return a.v !== q.a;
+  return a.v === 'wrong';
+}
 
 function saveName(n){ try{ localStorage.setItem(NAME_KEY, n); }catch(e){} }
 function loadName(){ try{ return localStorage.getItem(NAME_KEY) || ''; }catch(e){ return ''; } }
@@ -902,12 +930,8 @@ function syncName(force){
   return r;
 }
 
-$('start-btn').onclick = () => {
-  const chk = nameCheck($('name-input').value);
-  if(!chk.ok){ nameTouched = true; showNameError(chk.msg); $('name-input').focus(); return; }
-  const nm = chk.name;
-  clearNameError();
-  saveName(nm);
+/* بنبدأ الاختبار بعد ما نتأكد إن الموقع مش متوقف */
+function beginQuiz(nm){
   const p = shuffle(pool());
   const n = Math.max(1, Math.min(selCount, p.length));
   state = {
@@ -919,6 +943,22 @@ $('start-btn').onclick = () => {
   whyOpen = {};
   startRun(false);
   save(); show('quiz'); renderQ();
+}
+
+$('start-btn').onclick = () => {
+  const chk = nameCheck($('name-input').value);
+  if(!chk.ok){ nameTouched = true; showNameError(chk.msg); $('name-input').focus(); return; }
+  const nm = chk.name;
+  clearNameError();
+  saveName(nm);
+  if(location.protocol === 'file:'){ beginQuiz(nm); return; }
+  const btn = $('start-btn');
+  btn.disabled = true;
+  checkStatus().then(paused => {
+    btn.disabled = false;
+    if(paused){ showPaused(); return; }
+    beginQuiz(nm);
+  });
 };
 
 /* ---------- quiz ---------- */
@@ -952,23 +992,53 @@ function renderQ(){
     const opts = q.s === 'tf'
       ? [['T','True'],['F','False']]
       : q.o.map((t,k) => [k, t]);
+    const practice = state.mode !== 'exam';
+    const ans0 = state.ans[q.i];
+    const picked = ans0 && (ans0.v === 'T' || ans0.v === 'F' || typeof ans0.v === 'number') ? String(ans0.v) : null;
+    const rightPick = picked != null && (q.s === 'tf' ? picked === q.a : Number(picked) === q.a);
+
     const box = document.createElement('div');
     box.className = 'opts';
     opts.forEach(([v, text]) => {
       const b = document.createElement('button');
-      b.className = 'opt' + (state.ans[q.i] && state.ans[q.i].v === v ? ' sel' : '');
+      const chosen = picked === String(v);
+      b.className = 'opt' + (chosen ? (practice ? (rightPick ? ' right' : ' wrong') : ' sel') : '');
       b.dataset.v = String(v);
       b.innerHTML = '<span class="k">' + (q.s === 'tf' ? v : letter(v)) + '</span><span class="t">' + esc(text) + '</span>';
+      if(practice && picked != null) b.disabled = true;   // أول اختيار بيثبت في التدريب
       b.onclick = () => {
+        if(practice && isAnswered(q.i)) return;           // اتقفل بعد أول اختيار
         state.ans[q.i] = { v: v };
         save();
-        box.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o.dataset.v === String(v)));
-        if(wb) wb.classList.remove('hidden');
+        if(!practice){
+          box.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o.dataset.v === String(v)));
+          return;
+        }
+        const right = q.s === 'tf' ? v === q.a : Number(v) === q.a;
+        box.querySelectorAll('.opt').forEach(o => {
+          o.disabled = true;
+          o.classList.remove('sel');
+          if(o.dataset.v === String(v)) o.classList.add(right ? 'right' : 'wrong');
+        });
+        verdictEl.className = 'verdict-line ' + (right ? 'ok' : 'no');
+        verdictEl.textContent = right ? 'إجابة صح ✓' : 'إجابة غلط ✗، دوس «اشرح ليه؟» تحت';
+        verdictEl.classList.remove('hidden');
+        if(wb) wb.classList.toggle('hidden', right);
       };
       box.appendChild(b);
     });
     body.appendChild(box);
-    if(wb){ wb.classList.toggle('hidden', !isAnswered(q.i)); body.appendChild(wb); }
+
+    const verdictEl = document.createElement('div');
+    verdictEl.className = 'verdict-line ' + (picked == null ? 'hidden' : (rightPick ? 'ok' : 'no'));
+    verdictEl.textContent = picked == null ? '' : (rightPick ? 'إجابة صح ✓' : 'إجابة غلط ✗، دوس «اشرح ليه؟» تحت');
+    body.appendChild(verdictEl);
+
+    if(wb){
+      // الشرح بيظهر بس لما الإجابة تكون غلط (ومش في الامتحان)
+      wb.classList.toggle('hidden', !isWrongPick(q, state.ans[q.i]));
+      body.appendChild(wb);
+    }
   } else {
     if(q.s === 'app' && q.r){
       const ul = document.createElement('ol');
@@ -1016,12 +1086,12 @@ function renderQ(){
       ok.onclick = () => {
         state.ans[q.i] = { v:'right' }; save();
         ok.classList.add('sel'); no.classList.remove('sel');
-        if(wb) wb.classList.remove('hidden');
+        if(wb) wb.classList.add('hidden');          // صح = مفيش شرح
       };
       no.onclick = () => {
         state.ans[q.i] = { v:'wrong' }; save();
         no.classList.add('sel'); ok.classList.remove('sel');
-        if(wb) wb.classList.remove('hidden');
+        if(wb) wb.classList.remove('hidden');       // غلط = زرار «اشرح ليه؟»
       };
       judge.appendChild(ok); judge.appendChild(no);
       body.appendChild(judge);
@@ -1029,7 +1099,10 @@ function renderQ(){
       hint.className = 'hint';
       hint.textContent = 'قارن إجابتك بالإجابة النموذجية، وبعدين قول لنفسك: صح ولا غلط.';
       body.appendChild(hint);
-      if(wb){ wb.classList.toggle('hidden', !isAnswered(q.i)); body.appendChild(wb); }
+      if(wb){
+        wb.classList.toggle('hidden', !isWrongPick(q, state.ans[q.i]));
+        body.appendChild(wb);
+      }
     }
   }
 
@@ -1044,6 +1117,7 @@ function renderQ(){
 function whyBlock(q){
   if(!q.e || state.mode === 'exam') return null;   // في الامتحان مفيش شرح قبل التسليم
   const wrap = document.createElement('div');
+  wrap.className = 'why-wrap';
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'ghost why-btn';
@@ -1320,6 +1394,73 @@ loadCustomQuestions().then(n => {
   buildTypes();
   buildCount();
 });
+
+/* ---------- حالة الموقع (متوقف؟) + نبضة «مين موجود دلوقتي» ---------- */
+const VIS_KEY = 'srb_visitor_v1';
+const BEAT_GAP = 55000;     // مش أكتر من نبضة كل دقيقة تقريباً
+let liveTimer = null;
+let lastBeat = 0;
+
+function visitorId(){
+  try{
+    let v = sessionStorage.getItem(VIS_KEY);
+    if(!v){ v = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); sessionStorage.setItem(VIS_KEY, v); }
+    return v;
+  }catch(e){ return 'v' + Math.random().toString(36).slice(2, 10); }
+}
+
+function showPaused(){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const p = $('screen-paused');
+  if(p) p.classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function checkStatus(){
+  return fetch('/api/status', { headers: { 'Accept': 'application/json' } })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => !!(j && j.ok === true && j.paused === true))
+    .catch(() => false);
+}
+
+/* نبضة واحدة كل دقيقة بالكتير، وبتقف لو الصفحة مش ظاهرة */
+function beat(){
+  if(document.visibilityState && document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if(now - lastBeat < BEAT_GAP) return;     // مش هنبض أكتر من مرة في الدقيقة
+  lastBeat = now;
+  try{
+    fetch('/api/presence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: visitorId() }),
+      keepalive: true
+    }).then(r => r.ok ? r.json() : null).then(j => {
+      if(!j || j.ok !== true) return;
+      if(j.paused){
+        stopBeat();
+        if($('screen-start').classList.contains('active')) showPaused();
+      }
+    }).catch(() => {});
+  }catch(e){}
+}
+function startBeat(){ if(liveTimer) return; beat(); liveTimer = setInterval(beat, 60000); }
+function stopBeat(){ if(liveTimer){ clearInterval(liveTimer); liveTimer = null; } }
+
+if(location.protocol !== 'file:'){
+  checkStatus().then(paused => { if(paused) showPaused(); else startBeat(); });
+  document.addEventListener('visibilitychange', () => {
+    if(document.visibilityState === 'visible') beat();
+  });
+  const retry = $('paused-retry');
+  if(retry) retry.onclick = () => {
+    retry.disabled = true;
+    checkStatus().then(paused => {
+      retry.disabled = false;
+      if(!paused) location.reload();
+    });
+  };
+}
 
 if('serviceWorker' in navigator && location.protocol !== 'file:'){
   window.addEventListener('load', () => {

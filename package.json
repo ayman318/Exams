@@ -1,6 +1,6 @@
 {
   "name": "scientific-research-quiz",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "private": true,
   "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram bot with inline-button menu and Arabic command aliases, on-demand explanations and stats",
   "engines": { "node": ">=18" },

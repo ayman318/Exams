@@ -238,6 +238,34 @@ async function load(){
 }
 
 load();
+
+/* نبضة خفيفة: بتخلينا نعرف مين فاتح الموقع دلوقتي (مرة في الدقيقة) */
+(function(){
+  if(location.protocol === 'file:') return;
+  var K = 'srb_visitor_v1', id;
+  try{
+    id = sessionStorage.getItem(K);
+    if(!id){ id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); sessionStorage.setItem(K, id); }
+  }catch(e){ id = 'v' + Math.random().toString(36).slice(2, 10); }
+  var last = 0;
+  function beat(){
+    if(document.visibilityState && document.visibilityState !== 'visible') return;
+    var now = Date.now();
+    if(now - last < 55000) return;      // مش أكتر من نبضة كل دقيقة تقريباً
+    last = now;
+    try{
+      fetch('/api/presence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id }),
+        keepalive: true
+      }).catch(function(){});
+    }catch(e){}
+  }
+  beat();
+  setInterval(beat, 60000);
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') beat(); });
+})();
 </script>
 </body>
 </html>
