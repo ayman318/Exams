@@ -17,6 +17,8 @@
 
 const store = require('../lib/store.js');
 const custom = require('../lib/custom.js');
+const anyq = require('../lib/anyq.js');
+const builtin = require('../lib/builtin.js');
 const parse = require('../lib/parse.js');
 const subjects = require('../lib/subjects.js');
 const purge = require('../lib/purge.js');
@@ -88,6 +90,12 @@ async function homeView() {
   const cur = await subjects.current();
   const counts = await custom.counts();
   const list = await subjects.list();
+  let total = 0, hidden = 0;
+  try {
+    const qs = await anyq.list(cur.id);
+    total = qs.filter(q => !q.hidden).length;
+    hidden = qs.filter(q => q.hidden).length;
+  } catch (e) { total = 0; hidden = 0; }
   const lecture = await custom.getLecture();
   let paused = false;
   let online = 0;
@@ -96,7 +104,8 @@ async function homeView() {
   try { online = await live.online(); } catch (e) { online = 0; }
   try { next = await manage.chosenGroup(cur.id); } catch (e) { next = ''; }
   return menu.homeView({
-    cur, added: counts[cur.id] || 0, subjectsCount: list.length, lecture,
+    cur, added: counts[cur.id] || 0, total: total, hidden: hidden,
+    subjectsCount: list.length, lecture,
     paused: paused, online: online, next: next
   });
 }
@@ -105,14 +114,92 @@ async function subjectsView(page, mode) {
   const cur = await subjects.current();
   const counts = await custom.counts();
   let list = await subjects.list();
-  if (mode === 'del') list = list.filter(s => !s.builtin);
-  return menu.subjectsView({ cur, list, counts, page, mode });
+  // العدد اللي بيتعرض جنب المادة = كل أسئلتها الظاهرة (أصلي + مضاف)
+  const totals = {};
+  for (const s of list) {
+    try { totals[s.id] = (await anyq.visible(s.id)).length; } catch (e) { totals[s.id] = counts[s.id] || 0; }
+  }
+  return menu.subjectsView({ cur, list, counts: totals, page, mode });
 }
 
 async function listView(page, mode) {
   const cur = await subjects.current();
   const questions = await custom.list(cur.id);
   return menu.listView({ cur, questions, page, mode });
+}
+
+/* ---------------- شاشات الأسئلة: مجموعات ← أسئلة ← كارت ---------------- */
+
+const GROUPS_KEY = 'quiz:bot:groups';
+
+/** شاشة المجموعات: كل مجموعات المادة بعددها وأنواعها (أصلي ومضاف). */
+async function groupsScreen(page) {
+  const cur = await subjects.current();
+  const groups = await anyq.groups(cur.id);
+  const qs = await anyq.list(cur.id);
+  await store.set(GROUPS_KEY, JSON.stringify({ sub: cur.id, list: groups.map(g => g.l) }), { ex: 3600 });
+  return menu.groupsView({
+    cur, groups,
+    page: Number(page) || 0,
+    hiddenCount: qs.filter(q => q.hidden).length,
+    totalCount: qs.filter(q => !q.hidden).length
+  });
+}
+
+/** قايمة المجموعات اللي اتعرضت آخر مرة (للتحقق من رقم المجموعة). */
+async function savedGroups(subId) {
+  let saved = null;
+  try { saved = JSON.parse((await store.get(GROUPS_KEY)) || 'null'); } catch (e) { saved = null; }
+  if (!saved || !Array.isArray(saved.list) || saved.sub !== subId) return null;
+  return saved.list;
+}
+
+/** أسئلة مجموعة واحدة. */
+async function groupScreen(index, page) {
+  const cur = await subjects.current();
+  const back = [[menu.btn('📋 المجموعات', 'list:0'), menu.btn('🏠 القائمة', 'home')]];
+  const list = await savedGroups(cur.id);
+  const name = list ? list[Number(index)] : null;
+  if (!name) {
+    return { gone: true, view: menu.noticeView('القايمة دي قديمة (اتغيّر فيها حاجة). افتح «📋 الأسئلة» من الأول.', back) };
+  }
+  const qs = (await anyq.list(cur.id)).filter(q => (q.l || parse.DEFAULT_GROUP) === name);
+  if (!qs.length) {
+    return { gone: true, view: menu.noticeView('المجموعة دي مش موجودة خلاص. افتح «📋 الأسئلة» من الأول.', back) };
+  }
+  return { view: menu.groupQuestionsView({ cur, group: name, questions: qs, page: Number(page) || 0, index: Number(index) || 0 }) };
+}
+
+/** الأسئلة المخفية في المادة (أصلي ومضاف). */
+async function hiddenScreen(page) {
+  const cur = await subjects.current();
+  const qs = (await anyq.list(cur.id)).filter(q => q.hidden);
+  return menu.hiddenView({ cur, questions: qs, page: Number(page) || 0 });
+}
+
+/** حذف مجموعة كاملة = إخفاء كل أسئلتها (الأصلي والمضاف)، وكلهم بيرجعوا. */
+async function hideGroup(index) {
+  const cur = await subjects.current();
+  const list = await savedGroups(cur.id);
+  const name = list ? list[Number(index)] : null;
+  const back = [[menu.btn('📋 المجموعات', 'list:0'), menu.btn('🏠 القائمة', 'home')]];
+  if (!name) {
+    return menu.noticeView('القايمة دي قديمة. افتح «📋 الأسئلة» من الأول.', back);
+  }
+  const qs = (await anyq.list(cur.id)).filter(q => (q.l || parse.DEFAULT_GROUP) === name && !q.hidden);
+  let n = 0;
+  for (const q of qs) {
+    try { await anyq.hide(q.i); n++; } catch (e) { /* نكمل */ }
+  }
+  return menu.noticeView([
+    '🗑️ <b>اتحذفت مجموعة «' + esc(clip(name, 50)) + '»</b>',
+    'اتخبى ' + n + ' سؤال من الموقع والاختبارات الجديدة.',
+    'الأصلية والمضافة كلهم بيرجعوا من «🙈 المخفية».',
+    'نتايج المتصدرين والإحصائيات زي ما هي.'
+  ].join('\n'), [
+    [menu.btn('🙈 المخفية', 'blh:0'), menu.btn('📋 المجموعات', 'list:0')],
+    [menu.btn('🏠 القائمة', 'home')]
+  ]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -135,8 +222,24 @@ async function deleteSubject(id) {
     ]);
   }
   if (found.builtin) {
-    return menu.noticeView('مادة <b>' + esc(found.name) + '</b> (' + esc(found.id) + ') هي البنك الأصلي، وأسئلتها في ملف <code>questions.js</code> على GitHub، فمش بتتحذف من البوت.\nلو عايز تشيلها، شيلها من الملف نفسه.', [
-      [menu.btn('🧹 المواد', 'delpick:0'), menu.btn('🏠 القائمة', 'home')]
+    // أسئلة البنك الأصلي في الملف، فحذف المادة = إخفاء كل أسئلتها (وترجع في أي وقت)
+    const vis = await anyq.visible(found.id);
+    const ids = vis.map(q => q.i);
+    await store.set(UNDO_KEY, JSON.stringify({ sub: found, hidden: ids, at: Date.now() }), { ex: 3600 });
+    let n = 0;
+    for (const q of vis) {
+      try { await anyq.hide(q.i); n++; } catch (e) { /* نكمل */ }
+    }
+    await store.del(PENDING_KEY);
+    return menu.noticeView([
+      '🙈 <b>اتخبى ' + n + ' سؤال من مادة «' + esc(found.name) + '»</b> (' + esc(found.id) + ')',
+      'أسئلة المادة الأصلية في <code>questions.js</code>، فمش بتتشال من الملف.',
+      'المادة نفسها فضلت موجودة، ومفيش أسئلة ظاهرة فيها دلوقتي.',
+      'كل الأسئلة بترجع من «🙈 المخفية»، أو بزرار «استرجاع» تحت (متاح ساعة).',
+      'نتايج المتصدرين والإحصائيات زي ما هي.'
+    ].join('\n'), [
+      [menu.btn('↩️ استرجاع الأسئلة', 'restore'), menu.btn('🙈 المخفية', 'blh:0')],
+      [menu.btn('🏠 القائمة', 'home')]
     ]);
   }
   const qs = await custom.list(found.id);
@@ -161,16 +264,38 @@ async function deleteSubject(id) {
 }
 
 async function deleteQuestion(id) {
+  const q = await anyq.find(id);
+  if (!q) {
+    return menu.noticeView('مفيش سؤال بالرقم <code>' + esc(id) + '</code>.\nيمكن اتحذف قبل كده.', [
+      [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  const subj = await subjects.find(q.sub || 's1');
+  const subjName = subj ? subj.name : (q.sub || 's1');
+  // الأصلي مش بيتشال من questions.js، فالحذف منه = إخفاء (وبيرجع)
+  if (q.builtin) {
+    await anyq.hide(id);
+    return menu.noticeView([
+      '🙈 <b>اتخبى السؤال <code>' + esc(id) + '</code></b> من مادة <b>' + esc(subjName) + '</b>',
+      esc(clip(q.q, 90)),
+      '',
+      'أصله في <code>questions.js</code>، فمش بيتشال من الملف.',
+      'مش هيظهر للطلبة، ونتايجه القديمة في المتصدرين والإحصائيات زي ما هي.',
+      'ترجّعه من «🙈 المخفية» في أي وقت.'
+    ].join('\n'), [
+      [menu.btn('🙈 المخفية', 'blh:0'), menu.btn('📋 المجموعات', 'list:0')],
+      [menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
   const gone = await custom.remove(id);
   if (!gone) {
     return menu.noticeView('مفيش سؤال بالرقم <code>' + esc(id) + '</code>.\nيمكن اتحذف قبل كده.', [
-      [menu.btn('📋 الأسئلة', 'dellist:0'), menu.btn('🏠 القائمة', 'home')]
+      [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]
     ]);
   }
-  const subj = await subjects.find(gone.sub || 's1');
   return menu.noticeView('🗑️ اتحذف السؤال <code>' + esc(id) + '</code> من مادة <b>' +
-    esc(subj ? subj.name : (gone.sub || 's1')) + '</b>:\n' + esc(clip(gone.q, 90)), [
-    [menu.btn('📋 الأسئلة', 'dellist:0'), menu.btn('🏠 القائمة', 'home')]
+    esc(subjName) + '</b>:\n' + esc(clip(gone.q, 90)), [
+    [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]
   ]);
 }
 
@@ -191,6 +316,16 @@ async function undoBatch() {
 async function restoreSubject() {
   let snap = null;
   try { snap = JSON.parse((await store.get(UNDO_KEY)) || 'null'); } catch (e) { snap = null; }
+  if (snap && snap.sub && Array.isArray(snap.hidden)) {
+    let n = 0;
+    for (const id of snap.hidden) {
+      try { await anyq.unhide(id); n++; } catch (e) { /* نكمل */ }
+    }
+    await store.del(UNDO_KEY);
+    return menu.noticeView('↩️ رجع ' + n + ' سؤال لمادة <b>' + esc(snap.sub.name) + '</b>.\nالأسئلة ظاهرة للطلبة تاني.', [
+      [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
   if (!snap || !snap.sub) {
     return menu.noticeView('مفيش مادة محذوفة قابلة للاسترجاع. (الاسترجاع متاح لمدة ساعة بعد الحذف.)', [
       [menu.btn('🏠 القائمة', 'home')]
@@ -388,7 +523,7 @@ async function handleCommand(token, chatId, text) {
   }
 
   if (cmd === 'list') {
-    const v = await listView(0, 'manage');
+    const v = await groupsScreen(0);
     await reply(token, chatId, v.text, v.keyboard);
     return;
   }
@@ -442,11 +577,7 @@ async function handleCommand(token, chatId, text) {
       ]));
       return;
     }
-    if (found.builtin) {
-      await reply(token, chatId, 'مادة <b>' + esc(found.name) + '</b> (' + esc(found.id) + ') هي البنك الأصلي، وأسئلتها في ملف <code>questions.js</code> على GitHub، فمش بتتحذف من البوت. لو عايز تشيلها، شيلها من الملف نفسه.');
-      return;
-    }
-    const qs = await custom.list(found.id);
+    const qs = found.builtin ? await anyq.visible(found.id) : await custom.list(found.id);
     await setPending({ id: found.id, name: found.name, at: Date.now() });
     const v = menu.confirmSubjectView(found, qs.length);
     await reply(token, chatId, v.text, v.keyboard);
@@ -594,12 +725,7 @@ async function handleCallback(token, chatId, cb) {
         await show(token, chatId, messageId, await subjectsView(0, 'del'));
         return;
       }
-      if (found.builtin) {
-        await answer('مادة s1 هي البنك الأصلي ومش بتتحذف من البوت.', true);
-        await show(token, chatId, messageId, await subjectsView(0, 'del'));
-        return;
-      }
-      const qs = await custom.list(found.id);
+      const qs = found.builtin ? await anyq.visible(found.id) : await custom.list(found.id);
       await setPending({ id: found.id, name: found.name, at: Date.now() });
       await answer('');
       await show(token, chatId, messageId, menu.confirmSubjectView(found, qs.length));
@@ -635,7 +761,95 @@ async function handleCallback(token, chatId, cb) {
 
     if (head === 'list') {
       await answer('');
-      await show(token, chatId, messageId, await listView(Number(arg) || 0, 'manage'));
+      await show(token, chatId, messageId, await groupsScreen(Number(arg) || 0));
+      return;
+    }
+
+    if (head === 'gl') {
+      const parts = String(arg).split(':');
+      const r = await groupScreen(Number(parts[0]) || 0, Number(parts[1]) || 0);
+      await answer(r.gone ? 'القايمة قديمة، فتحتها من الأول.' : '', !!r.gone);
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'blh') {
+      await answer('');
+      await show(token, chatId, messageId, await hiddenScreen(Number(arg) || 0));
+      return;
+    }
+
+    if (head === 'gdel') {
+      const cur = await subjects.current();
+      const list = await savedGroups(cur.id);
+      const name = list ? list[Number(arg)] : null;
+      if (!name) {
+        await answer('القايمة قديمة، فتحتها من الأول.', true);
+        await show(token, chatId, messageId, await groupsScreen(0));
+        return;
+      }
+      const qs = (await anyq.list(cur.id)).filter(q => (q.l || parse.DEFAULT_GROUP) === name && !q.hidden);
+      await answer('');
+      await show(token, chatId, messageId, menu.confirmGroupView({
+        group: name, index: Number(arg) || 0, count: qs.length,
+        builtin: qs.filter(q => q.builtin).length
+      }));
+      return;
+    }
+
+    if (head === 'gdelok') {
+      const view = await hideGroup(Number(arg) || 0);
+      await answer('اتحذفت.');
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
+    if (head === 'hideq') {
+      const q = await anyq.find(Number(arg));
+      if (!q) {
+        await answer('السؤال ده مش موجود خلاص.', true);
+        await show(token, chatId, messageId, await groupsScreen(0));
+        return;
+      }
+      if (q.hidden) {
+        await answer('السؤال مخفي خلاص.', true);
+        await show(token, chatId, messageId, menu.cardView(q, await subjects.find(q.sub || 's1')));
+        return;
+      }
+      await answer('');
+      await show(token, chatId, messageId, menu.confirmHideView(q, 'q:' + q.i));
+      return;
+    }
+
+    if (head === 'hideok') {
+      const id = Number(arg);
+      const q = await anyq.hide(id);
+      if (!q) {
+        await answer('السؤال ده مش موجود خلاص.', true);
+        await show(token, chatId, messageId, await groupsScreen(0));
+        return;
+      }
+      await answer('اتخبى.');
+      const subj = await subjects.find(q.sub || 's1');
+      const card = menu.cardView(q, subj);
+      card.text = '🙈 <b>اتخبى السؤال <code>' + esc(id) + '</code></b> — مش هيظهر للطلبة، ونتايجه القديمة زي ما هي.\n\n' + card.text;
+      await show(token, chatId, messageId, card);
+      return;
+    }
+
+    if (head === 'unhide') {
+      const id = Number(arg);
+      const q = await anyq.unhide(id);
+      if (!q) {
+        await answer('السؤال ده مش موجود خلاص.', true);
+        await show(token, chatId, messageId, await hiddenScreen(0));
+        return;
+      }
+      await answer('رجّعته.');
+      const subj = await subjects.find(q.sub || 's1');
+      const card = menu.cardView(q, subj);
+      card.text = '✅ <b>السؤال <code>' + esc(id) + '</code> رجع</b> — هيظهر للطلبة تاني.\n\n' + card.text;
+      await show(token, chatId, messageId, card);
       return;
     }
 
@@ -647,15 +861,14 @@ async function handleCallback(token, chatId, cb) {
 
     if (head === 'del') {
       const id = Number(arg);
-      const all = await custom.all();
-      const q = all.find(x => Number(x.i) === id);
+      const q = await anyq.find(id);
       if (!q) {
         await answer('السؤال ده مش موجود خلاص.', true);
         await show(token, chatId, messageId, await listView(0, 'del'));
         return;
       }
       await answer('');
-      await show(token, chatId, messageId, menu.confirmQuestionView(q));
+      await show(token, chatId, messageId, q.builtin ? menu.confirmHideView(q) : menu.confirmQuestionView(q));
       return;
     }
 
@@ -690,7 +903,7 @@ async function handleCallback(token, chatId, cb) {
       const card = await manage.cardFor(Number(arg));
       if (!card) {
         await answer('السؤال ده مش موجود خلاص.', true);
-        await show(token, chatId, messageId, await listView(0, 'manage'));
+        await show(token, chatId, messageId, await groupsScreen(0));
         return;
       }
       await answer('');
@@ -726,14 +939,14 @@ async function handleCallback(token, chatId, cb) {
     }
 
     if (head === 'qd') {
-      const q = await custom.find(Number(arg));
+      const q = await anyq.find(Number(arg));
       if (!q) {
         await answer('السؤال ده مش موجود خلاص.', true);
-        await show(token, chatId, messageId, await listView(0, 'manage'));
+        await show(token, chatId, messageId, await groupsScreen(0));
         return;
       }
       await answer('');
-      await show(token, chatId, messageId, menu.confirmQuestionView(q, 'q:' + q.i));
+      await show(token, chatId, messageId, q.builtin ? menu.confirmHideView(q) : menu.confirmQuestionView(q, 'q:' + q.i));
       return;
     }
 

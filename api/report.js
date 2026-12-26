@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const store = require('../lib/store.js');
 const live = require('../lib/live.js');
+const subjects = require('../lib/subjects.js');
 
 const API = 'https://api.telegram.org';
 const TZ = process.env.TELEGRAM_TZ || 'Africa/Cairo';
@@ -86,6 +87,12 @@ function duration(sec) {
   return Math.floor(m / 60) + ' ساعة و' + (m % 60) + ' دقيقة';
 }
 
+// المادة الأصلية ليها «مصدر»، والمواد اللي بيعملها هو ليها «أقسام» بس
+function sourceLabel(sub) {
+  const id = clip(sub, 12) || 's1';
+  return subjects.BUILTIN.some(s => s.id === id) ? 'المصدر' : 'القسم';
+}
+
 function modeText(m) {
   if (m === 'exam') return 'امتحان';
   if (m === 'review') return 'مراجعة الغلط';
@@ -98,7 +105,7 @@ function startText(b) {
     'الاسم: <b>' + esc(clip(b.name, 40) || 'بدون اسم') + '</b>'
   ];
   if (b.subName) lines.push('المادة: ' + esc(clip(b.subName, 60)));
-  lines.push('المصدر: ' + esc(clip(b.source, 60) || 'مش محدد'));
+  lines.push(sourceLabel(b.sub) + ': ' + esc(clip(b.source, 60) || 'مش محدد'));
   if (b.lecture) lines.push('المحاضرة: ' + esc(clip(b.lecture, 60)));
   lines.push('النوع: ' + esc(clip(b.types, 40) || 'مش محدد'));
   if (b.mode === 'exam') lines.push('الوضع: امتحان بمؤقت');
@@ -117,7 +124,7 @@ function finishText(b) {
   ];
   if (b.subName) lines.push('المادة: ' + esc(clip(b.subName, 60)));
   lines.push('النتيجة: <b>' + score + ' من ' + total + '</b> (' + pct + '%)');
-  lines.push('المصدر: ' + esc(clip(b.source, 60) || 'مش محدد'));
+  lines.push(sourceLabel(b.sub) + ': ' + esc(clip(b.source, 60) || 'مش محدد'));
   if (b.lecture) lines.push('المحاضرة: ' + esc(clip(b.lecture, 60)));
   lines.push('النوع: ' + esc(clip(b.types, 40) || 'مش محدد'));
   if (b.mode === 'exam') lines.push('الوضع: امتحان بمؤقت');
