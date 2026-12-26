@@ -95,6 +95,17 @@ function emptyCard(el, title, msg){
   el.innerHTML = '<div class="empty"><b>' + esc(title) + '</b>' + esc(msg) + '</div>';
 }
 
+/* ---------- تعديلات البنك الأصلي (نفس اللي في البوت) ---------- */
+function applyOverrides(o){
+  if(!o) return;
+  Object.keys(o).forEach(id => {
+    const p = o[id], q = BY[id];
+    if(!p || !q) return;
+    // الإخفاء مش بيشيل السؤال من الإحصائيات: تاريخه بيفضل ظاهر
+    Object.keys(p).forEach(k => { if(k !== 'hidden') q[k] = p[k]; });
+  });
+}
+
 /* ---------- الأسئلة المضافة (عشان الشرح يبقى متاح لكل الأسئلة) ---------- */
 let questionsReady = null;
 function loadQuestions(){
@@ -104,6 +115,7 @@ function loadQuestions(){
     .then(j => {
       if(!j || j.ok !== true || !Array.isArray(j.questions)) return;
       j.questions.forEach(q => { if(q && q.i && !BY[q.i]) BY[q.i] = q; });
+      applyOverrides(j.overrides);
     })
     .catch(() => {});
   return questionsReady;

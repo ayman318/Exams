@@ -298,7 +298,7 @@ textarea:focus{border-color:var(--accent)}
     <div class="hero">
       <span class="badge" id="hero-badge">280 سؤال</span>
       <h1>بنك أسئلة التمريض</h1>
-      <p class="sub">اختار المادة، وبعدين المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.</p>
+      <p class="sub" id="hero-sub">اختار المادة، وبعدين المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.</p>
     </div>
 
     <div id="resume-banner" class="banner hidden">
@@ -323,9 +323,14 @@ textarea:focus{border-color:var(--accent)}
       <div class="chips" id="sub-chips"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="src-card">
       <div class="card-title">المصدر</div>
       <div class="chips" id="src-chips"></div>
+    </div>
+
+    <div class="card hidden" id="sec-card">
+      <div class="card-title">القسم <span class="cap" id="grp-cap"></span></div>
+      <div class="chips" id="grp-chips"></div>
     </div>
 
     <div class="card">
@@ -333,7 +338,7 @@ textarea:focus{border-color:var(--accent)}
       <div class="chips" id="type-chips"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="lec-card">
       <button class="sec-head" id="sec-toggle" aria-expanded="false" aria-controls="lec-chips">
         <span class="sec-title">المحاضرة / القسم</span>
         <span class="sec-sum" id="sec-sum">كل الأسئلة</span>
@@ -451,7 +456,9 @@ const SOURCES = [
   {k:'all',label:'كلهم مع بعض'}
 ];
 const SRC_LABEL = {d1:'بنك الدكتور', d2:'كويزات وميدتيرم', b:'الأسئلة اللي عملتها', tg:'الأسئلة الجديدة'};
-const SUBJECTS = (window.SUBJECTS || [{id:'s1', name:'Scientific Research'}]).map(s => ({id:s.id, name:s.name}));
+const SUBJECTS = (window.SUBJECTS || [{id:'s1', name:'Scientific Research'}]).map(s => ({id:s.id, name:s.name, builtin:s.builtin}));
+const BUILTIN_SUB = 's1';        // المادة الأولى: المصادر والمحاضرات فيها زي ما هي
+const NO_GROUP = 'أسئلة جديدة';  // نفس الافتراضي في lib/parse.js
 const SUB_KEY = 'srb_sub_v1';
 let subSel = SUBJECTS[0].id;
 const BY_ID = {};
@@ -484,9 +491,28 @@ function subName(id){
   const s = SUBJECTS.find(x => x.id === (id || subSel));
   return s ? s.name : '';
 }
+/* المادة الأولى بس هي اللي ليها مصادر (بنك الدكتور / كويزات / …).
+   المواد اللي بيعملها هو مفيهاش مصادر، والفلتر فيها على أقسامه هو. */
+function isBuiltinSub(id){
+  const s = SUBJECTS.find(x => x.id === (id || subSel));
+  if(!s) return true;
+  return s.builtin === true || s.id === BUILTIN_SUB;
+}
+/* أقسام المادة = أسماء المجموعات (#) اللي رفع بيها أسئلته، بالترتيب */
+function groupsOf(subId){
+  const at = new Map(), out = [];
+  BANK.forEach(q => {
+    if(subOf(q) !== subId) return;
+    const l = q.l || NO_GROUP;
+    if(!at.has(l)){ at.set(l, out.length); out.push({ l: l, n: 0 }); }
+    out[at.get(l)].n++;
+  });
+  return out;
+}
 function pool(){
-  return BANK.filter(q => inSubject(q) && (srcSel === 'all' || q.src === srcSel)
-    && (!lecSel || q.l === lecSel)
+  const srcOn = isBuiltinSub();
+  return BANK.filter(q => inSubject(q) && (!srcOn || srcSel === 'all' || q.src === srcSel)
+    && (!lecSel || (q.l || NO_GROUP) === lecSel)
     && (typeSel === 'all' || q.s === typeSel));
 }
 function srcPool(k){ return BANK.filter(q => inSubject(q) && (k === 'all' || q.src === k)); }
@@ -558,6 +584,16 @@ function newRunId(){
   return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 function srcText(k){ return k === 'all' ? 'كلهم مع بعض' : (SRC_LABEL[k] || k); }
+/* اللي بيروح للبوت: في المواد بتاعته مفيش مصدر، فاللي يهم هو القسم */
+function reportSource(st){
+  const sub = (st && st.sub) || subSel;
+  if(isBuiltinSub(sub)) return srcText(st && st.src);
+  return (st && st.lec) || 'كل الأقسام';
+}
+function reportLecture(st){
+  const sub = (st && st.sub) || subSel;
+  return isBuiltinSub(sub) ? ((st && st.lec) || '') : '';
+}
 function typeText(k){ return k === 'all' ? 'كل الأنواع' : (TYPE_LABEL[k] || k); }
 
 /* Fire-and-forget: the quiz never waits on the network, and a failure is silent. */
@@ -585,8 +621,8 @@ function startRun(quiet){
     name: state.name,
     sub: state.sub || subSel,
     subName: state.subName || subName(state.sub || subSel),
-    source: srcText(state.src),
-    lecture: state.lec || '',
+    source: reportSource(state),
+    lecture: reportLecture(state),
     types: typeText(state.type),
     total: state.ids.length,
     full: isFullRun(),
@@ -614,8 +650,8 @@ function reportFinish(right, total, pct){
     score: right,
     total: total,
     percentage: pct,
-    source: srcText(state.src),
-    lecture: state.lec || '',
+    source: reportSource(state),
+    lecture: reportLecture(state),
     types: typeText(state.type),
     timeTakenSec: secs,
     full: isFullRun(),
@@ -745,7 +781,7 @@ function buildSubjects(){
     b.onclick = () => {
       if(subSel === s.id) return;
       subSel = s.id; lecSel = null; selCount = 25; secOpen = false;
-      saveSubPref(); buildSubjects(); buildSources(); buildSections(); buildTypes(); buildCount(); heroBadge();
+      saveSubPref(); buildSubjects(); buildSources(); buildSections(); buildGroups(); buildTypes(); buildCount(); heroBadge();
     };
     box.appendChild(b);
   });
@@ -753,7 +789,15 @@ function buildSubjects(){
 
 function buildSources(){
   const box = $('src-chips');
+  const card = $('src-card');
   box.innerHTML = '';
+  heroText();
+  if(!isBuiltinSub()){            // مادة من عنده: مفيش مصادر خالص
+    srcSel = 'all';
+    if(card) card.classList.add('hidden');
+    return;
+  }
+  if(card) card.classList.remove('hidden');
   SOURCES.forEach(s => {
     const n = srcPool(s.k).length;
     if(s.k === 'tg' && n === 0) return;        // مفيش أسئلة جديدة لسه
@@ -763,6 +807,50 @@ function buildSources(){
     b.onclick = () => {
       if(srcSel === s.k) return;
       srcSel = s.k; lecSel = null; selCount = 25; secOpen = false; buildSources(); buildSections(); buildTypes(); buildCount();
+    };
+    box.appendChild(b);
+  });
+}
+
+/* كارت «القسم» للمادة اللي بيعملها هو: أقسامه (المجموعات) بعدّادها + «الكل».
+   لو عنده قسم واحد بس، مفيش حاجة يختارها فالفلتر بيتشال خلاص. */
+function buildGroups(){
+  const card = $('sec-card');
+  const box = $('grp-chips');
+  const lecCard = $('lec-card');
+  if(!card || !box) return;
+  box.innerHTML = '';
+  if(isBuiltinSub()){
+    card.classList.add('hidden');
+    if(lecCard) lecCard.classList.remove('hidden');
+    return;
+  }
+  if(lecCard) lecCard.classList.add('hidden');   // الأقسام هي الفلتر، فمفيش كارت محاضرة تاني
+  const groups = groupsOf(subSel);
+  if(lecSel && !groups.some(g => g.l === lecSel)) lecSel = null;
+  if(groups.length < 2){
+    lecSel = null;
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  $('grp-cap').textContent = groups.length + ' أقسام';
+  const total = groups.reduce((a, b) => a + b.n, 0);
+  const all = document.createElement('button');
+  all.className = 'chip src' + (lecSel === null ? ' active' : '');
+  all.innerHTML = 'الكل<span class="n">' + total + ' سؤال</span>';
+  all.onclick = () => {
+    if(lecSel === null) return;
+    lecSel = null; selCount = 25; buildGroups(); buildTypes(); buildCount();
+  };
+  box.appendChild(all);
+  groups.forEach(g => {
+    const b = document.createElement('button');
+    b.className = 'chip src' + (lecSel === g.l ? ' active' : '');
+    b.innerHTML = esc(g.l) + '<span class="n">' + g.n + ' سؤال</span>';
+    b.onclick = () => {
+      if(lecSel === g.l) return;
+      lecSel = g.l; selCount = 25; buildGroups(); buildTypes(); buildCount();
     };
     box.appendChild(b);
   });
@@ -780,6 +868,7 @@ $('sec-toggle').onclick = () => { secOpen = !secOpen; syncSec(); };
 function buildSections(){
   const box = $('lec-chips');
   box.innerHTML = '';
+  if(!isBuiltinSub()){ syncSec(); return; }   // المواد بتاعته: الأقسام هي الفلتر، مش المحاضرات
   const groups = [];
   SOURCES.forEach(s => {
     if(s.k === 'all') return;
@@ -831,7 +920,8 @@ const TYPE_FILTERS = [
 ];
 
 function typeCounts(){
-  const p = BANK.filter(q => inSubject(q) && (srcSel === 'all' || q.src === srcSel) && (!lecSel || q.l === lecSel));
+  const srcOn = isBuiltinSub();
+  const p = BANK.filter(q => inSubject(q) && (!srcOn || srcSel === 'all' || q.src === srcSel) && (!lecSel || (q.l || NO_GROUP) === lecSel));
   const c = {all: p.length};
   p.forEach(q => { c[q.s] = (c[q.s] || 0) + 1; });
   return c;
@@ -1300,7 +1390,7 @@ $('new-btn').onclick = () => {
   clearSave(); state = null;
   srcSel = 'all'; lecSel = null; typeSel = 'all'; selCount = 25; secOpen = false; capNote('');
   clearNameError();
-  buildSources(); buildSections(); buildTypes(); buildCount(); checkResume(); show('start');
+  buildSources(); buildSections(); buildGroups(); buildTypes(); buildCount(); checkResume(); show('start');
 };
 
 /* ---------- resume ---------- */
@@ -1329,10 +1419,27 @@ function checkResume(){
 
 /* ---------- boot ---------- */
 function heroBadge(){
-  const n = SOURCES.filter(s => s.k !== 'all' && srcPool(s.k).length > 0).length;
-  const parts = [BANK.length + ' سؤال', n + (n === 1 ? ' مصدر' : ' مصادر'), '4 أنواع'];
+  // البنك الأصلي بيعدّ كل أسئلة الموقع زي الأول، والمادة اللي عملها هو بتعدّ أسئلتها
+  const parts = [(isBuiltinSub() ? BANK.length : BANK.filter(inSubject).length) + ' سؤال'];
+  if(isBuiltinSub()){
+    const n = SOURCES.filter(s => s.k !== 'all' && srcPool(s.k).length > 0).length;
+    parts.push(n + (n === 1 ? ' مصدر' : ' مصادر'));
+  } else {
+    const g = groupsOf(subSel).length;
+    if(g > 1) parts.push(g + ' أقسام');
+  }
+  parts.push('4 أنواع');
   if(SUBJECTS.length > 1) parts.unshift(SUBJECTS.length === 2 ? 'مادتين' : SUBJECTS.length + ' مواد');
   $('hero-badge').textContent = parts.join(' · ');
+}
+
+/* سطر الشرح فوق: المادة الأولى بتتكلم عن المصدر، والمواد بتاعته عن الأقسام */
+function heroText(){
+  const el = $('hero-sub');
+  if(!el) return;
+  el.textContent = isBuiltinSub()
+    ? 'اختار المادة، وبعدين المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.'
+    : 'اختار القسم اللي عايز تحله (أو الكل)، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.';
 }
 
 function mergeSubjects(list){
@@ -1343,9 +1450,10 @@ function mergeSubjects(list){
     if(hit){
       // الاسم بيتحدّث كمان: تغيير اسم المادة من البوت لازم يبان هنا
       if(x.name && hit.name !== x.name){ hit.name = x.name; changed++; }
+      if(x.builtin === true) hit.builtin = true;   // عشان نعرف مين المادة الأصلية
       return;
     }
-    SUBJECTS.push({ id: x.id, name: x.name || x.id });
+    SUBJECTS.push({ id: x.id, name: x.name || x.id, builtin: x.builtin === true });
     changed++;
   });
   if(!SUBJECTS.some(s => s.id === subSel)) subSel = SUBJECTS[0].id;
@@ -1365,6 +1473,27 @@ function mergeCustom(list){
   return added;
 }
 
+/* تعديلات وإخفاءات أسئلة البنك الأصلي (بتروح من البوت وتتخزن في الداتابيز) */
+function applyOverrides(o){
+  if(!o) return 0;
+  let changed = 0;
+  Object.keys(o).forEach(id => {
+    const p = o[id];
+    const q = BY_ID[id];
+    if(!p || !q) return;
+    if(p.hidden === true){
+      delete BY_ID[id];
+      const at = BANK.indexOf(q);
+      if(at > -1) BANK.splice(at, 1);
+      changed++;
+      return;
+    }
+    Object.keys(p).forEach(k => { if(k !== 'hidden') q[k] = p[k]; });
+    changed++;
+  });
+  return changed;
+}
+
 function loadCustomQuestions(){
   return new Promise(resolve => {
     let cached = null;
@@ -1374,7 +1503,8 @@ function loadCustomQuestions(){
     const useCache = () => {
       if(!cached) { done(0); return; }
       mergeSubjects(cached.subjects);
-      done(mergeCustom(cached.questions));
+      const added = mergeCustom(cached.questions);
+      done(added + applyOverrides(cached.overrides));
     };
     if(location.protocol === 'file:'){ useCache(); return; }
     let ctrl = null;
@@ -1385,9 +1515,9 @@ function loadCustomQuestions(){
       .then(j => {
         clearTimeout(t);
         if(!j || !j.ok){ useCache(); return; }
-        try{ localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ts: Date.now(), questions: j.questions, subjects: j.subjects || [] })); }catch(e){}
+        try{ localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ts: Date.now(), questions: j.questions, subjects: j.subjects || [], overrides: j.overrides || {} })); }catch(e){}
         mergeSubjects(j.subjects);
-        done(mergeCustom(j.questions));
+        done(mergeCustom(j.questions) + applyOverrides(j.overrides));
       })
       .catch(() => { clearTimeout(t); useCache(); });
   });
@@ -1409,6 +1539,7 @@ $('name-input').addEventListener('keydown', e => {
 buildMode();
 buildSources();
 buildSections();
+buildGroups();
 buildTypes();
 buildCount();
 checkResume();
@@ -1419,6 +1550,7 @@ loadCustomQuestions().then(n => {
   heroBadge();
   buildSources();
   buildSections();
+  buildGroups();
   buildTypes();
   buildCount();
 });

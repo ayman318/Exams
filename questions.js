@@ -1,8 +1,13 @@
 /* بنك الأسئلة — عدّل هنا فقط. البيانات دي هي اللي الواجهة بتقراها.
    المواد: s1 هي المادة الأولى. أي سؤال من غير "sub" بيتحسب عليها.
-   مواد تانية بتتضاف من البوت وبتتدمج مع اللي هنا. */
-window.SUBJECTS = [{"id":"s1","name":"Scientific Research"}];
-window.BANK = [
+   مواد تانية بتتضاف من البوت وبتتدمج مع اللي هنا.
+
+   الملف ده بيتقرا في مكانين: المتصفح (window.BANK)، والبوت (require) عشان
+   يقدر يعدّل أسئلة البنك ويخفيها من غير ما يلمس الملف. عشان كده بنكتب على
+   __root بدل window، وبنطلّع نفس الحاجة لـ module.exports في الآخر. */
+var __root = (typeof window !== 'undefined') ? window : (typeof globalThis !== 'undefined' ? globalThis : this);
+__root.SUBJECTS = [{"id":"s1","name":"Scientific Research"}];
+__root.BANK = [
 {"s":"tf","src":"b","l":"Introduction to Scientific Research","q":"Scientific research is a systematic and organized process used to investigate phenomena and develop new knowledge.","a":"T","i":1,"e":"البحث العلمي عملية منظمة ومنهجية لدراسة الظواهر وإنتاج معرفة جديدة."},
 {"s":"tf","src":"b","l":"Introduction to Scientific Research","q":"Scientific research depends mainly on personal opinions rather than observable evidence.","a":"F","i":2,"e":"البحث العلمي بيعتمد على الأدلة القابلة للملاحظة، مش على الآراء الشخصية."},
 {"s":"tf","src":"b","l":"Introduction to Scientific Research","q":"Empirical research depends on observable and measurable evidence.","a":"T","i":3,"e":"البحث التجريبي قائم على أدلة تُلاحَظ وتُقاس."},
@@ -284,3 +289,7 @@ window.BANK = [
 {"s":"mcq","src":"d2","l":"ميدتيرم","q":"Research must respect participants' rights and privacy. This reflects:","o":["Sampling","Logic","Ethics","Objectivity"],"a":2,"i":279,"e":"احترام الحقوق والخصوصية = الأخلاقيات."},
 {"s":"mcq","src":"d2","l":"ميدتيرم","q":"Research objectives describe:","o":["Study limitations","Sampling methods","Conclusions","What the researcher intends to achieve"],"a":3,"i":280,"e":"الأهداف بتوصف اللي الباحث ناوي يحققه."}
 ];
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { SUBJECTS: __root.SUBJECTS, BANK: __root.BANK };
+}
