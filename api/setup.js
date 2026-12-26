@@ -14,6 +14,34 @@ const { webhookSecret } = require('../lib/secret.js');
 
 const API = 'https://api.telegram.org';
 
+// أوامر البوت اللي بتظهر في قايمة تيليجرام (الزرار اللي جنب خانة الكتابة).
+// أسماء الأوامر لازم تكون حروف إنجليزي صغيرة؛ العربي بيتكتب بالإيد وبيشتغل برضه.
+const COMMANDS = [
+  { command: 'menu', description: 'لوحة التحكم بالأزرار' },
+  { command: 'help', description: 'صيغة الأسئلة والمساعدة' },
+  { command: 'subjects', description: 'كل المواد بأرقامها' },
+  { command: 'subject', description: 'مادة جديدة أو اختيارها بالاسم' },
+  { command: 'use', description: 'تغيير المادة الحالية' },
+  { command: 'list', description: 'آخر الأسئلة في المادة الحالية' },
+  { command: 'del', description: 'حذف سؤال برقمه' },
+  { command: 'undo', description: 'إلغاء آخر دفعة' },
+  { command: 'lecture', description: 'تحديد المحاضرة الحالية' },
+  { command: 'subjectdel', description: 'حذف مادة (بتأكيد)' },
+  { command: 'confirm', description: 'تأكيد الحذف' },
+  { command: 'cancel', description: 'إلغاء' },
+  { command: 'restore', description: 'استرجاع مادة اتحذفت' },
+  { command: 'start', description: 'البداية ولوحة التحكم' }
+];
+
+// ضغطات الأزرار بتيجي في allowed_updates؛ من غيرها تيليجرام مش بيبعتها أصلاً.
+const ALLOWED = ['message', 'callback_query'];
+
+function allowedHasButtons(info) {
+  const a = info && Array.isArray(info.allowed_updates) ? info.allowed_updates : null;
+  if (!a || !a.length) return true;   // فاضية = كل التحديثات مسموحة
+  return a.indexOf('callback_query') !== -1;
+}
+
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
@@ -126,15 +154,24 @@ module.exports = async function handler(req, res) {
     if (q.check) {
       const r = await tg(token, 'getWebhookInfo');
       const info = r.result || {};
+      const cmds = await tg(token, 'getMyCommands');
+      const nCmds = Array.isArray(cmds.result) ? cmds.result.length : 0;
+      const btnOn = allowedHasButtons(info);
       const rows = [
         ['الرابط المسجل', info.url || 'مفيش'],
         ['رسايل مستنية', String(info.pending_update_count || 0)],
+        ['الأزرار (callback_query)', btnOn ? 'مستقبلة ✓' : 'مش مستقبلة ✗'],
+        ['أوامر القايمة', nCmds ? nCmds + ' أمر' : 'مفيش'],
         ['آخر خطأ', info.last_error_message || 'مفيش']
       ];
+      const warn = btnOn ? '' :
+        '<div class="card"><b class="no">الأزرار مش هتشتغل كده.</b>' +
+        '<p class="muted">الـ webhook مسجل من غير <code>callback_query</code>. افتح ' +
+        '<a href="/api/setup?key=' + esc(encodeURIComponent(key)) + '">رابط التظبيط</a> تاني (من غير <code>&check=1</code>) وهو هيسجلها.</p></div>';
       res.status(200).send(page('حالة الـ webhook', checksHtml +
         '<div class="card">' + rows.map(([k, v]) =>
           '<div class="row"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('') +
-        '</div><div class="card"><p class="muted">الرابط المتوقع:</p><code>' + esc(hookUrl) + '</code></div>'));
+        '</div>' + warn + '<div class="card"><p class="muted">الرابط المتوقع:</p><code>' + esc(hookUrl) + '</code></div>'));
       return;
     }
 
@@ -142,7 +179,7 @@ module.exports = async function handler(req, res) {
     const r = await tg(token, 'setWebhook', {
       url: hookUrl,
       secret_token: secret,
-      allowed_updates: ['message'],
+      allowed_updates: ALLOWED,
       drop_pending_updates: true
     });
 
@@ -153,13 +190,29 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    // قايمة الأوامر اللي بتظهر في تيليجرام (لو فشلت، الـ webhook نفسه شغال عادي)
+    let cmdNote = '';
+    try {
+      const scope = /^-?\d+$/.test(owner) ? { type: 'chat', chat_id: Number(owner) } : undefined;
+      const payload = { commands: COMMANDS };
+      if (scope) payload.scope = scope;
+      const c = await tg(token, 'setMyCommands', payload);
+      cmdNote = c.ok
+        ? '<span class="ok">متسجلة ✓ (' + COMMANDS.length + ' أمر)</span>'
+        : '<span class="no">فشلت:</span> ' + esc(c.error);
+    } catch (e) {
+      cmdNote = '<span class="no">فشلت:</span> ' + esc(e && e.message);
+    }
+
     res.status(200).send(page('تم التظبيط ✓', checksHtml +
       '<div class="card"><b class="ok">البوت متوصل بالموقع دلوقتي.</b>' +
       '<div class="row col"><span>الرابط</span><code>' + esc(hookUrl) + '</code></div>' +
       '<div class="row"><span>السر</span><span class="ok">متظبط ✓</span></div>' +
-      '<div class="row"><span>الاستقبال</span><span>رسايل نصية + ملفات .txt و .json</span></div></div>' +
+      '<div class="row"><span>الأزرار</span><span class="ok">مستقبلة ✓ (callback_query)</span></div>' +
+      '<div class="row"><span>أوامر القايمة</span>' + cmdNote + '</div>' +
+      '<div class="row"><span>الاستقبال</span><span>رسايل نصية + ملفات .txt و .json + ضغطات الأزرار</span></div></div>' +
       '<div class="card"><b>الخطوة الجاية</b><ul>' +
-      '<li>افتح البوت في تيليجرام وابعت <code>/help</code> وهيوضّحلك الصيغة.</li>' +
+      '<li>افتح البوت في تيليجرام وابعت <code>/start</code> — هتلاقي لوحة أزرار: المواد، إضافة أسئلة، عرض، حذف، وتأكيد.</li>' +
       '<li>ابعت أول مجموعة أسئلة، وهيظهر منها مصدر «الأسئلة الجديدة» في الموقع.</li>' +
       '<li>لو عايز تتأكد: <a href="/api/setup?key=' + esc(encodeURIComponent(key)) + '&check=1">حالة الـ webhook</a>.</li>' +
       '</ul></div>'));

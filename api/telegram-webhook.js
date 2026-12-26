@@ -8,6 +8,10 @@
  * كل الأسئلة بتتحفظ جوه «مادة». المادة الأولى Scientific Research (s1) جاهزة،
  * وبيتقدر يعمل مواد جديدة بأمر /subject أو بسطر @ في أول الرسالة.
  *
+ * النسخة ٤: لوحة أزرار (callback_query) بدل ما تحفظ الأوامر، وأوامر بالعربي
+ * جانب الإنجليزي. كل زر بيتعدّل في نفس الرسالة، والتأكيد (حذف مادة / دفعة)
+ * بيبقى أزرار بدل /confirm.
+ *
  * متغيرات البيئة: TELEGRAM_BOT_TOKEN، TELEGRAM_CHAT_ID، ADMIN_KEY
  */
 
@@ -16,19 +20,17 @@ const custom = require('../lib/custom.js');
 const parse = require('../lib/parse.js');
 const subjects = require('../lib/subjects.js');
 const purge = require('../lib/purge.js');
+const menu = require('../lib/menu.js');
 const { webhookSecret } = require('../lib/secret.js');
 
 const API = 'https://api.telegram.org';
 const MAX_TEXT = 20000;
+const PENDING_KEY = 'quiz:subdel:pending';   // نفس المفتاح بتاع النسخة ٣
+const UNDO_KEY = 'quiz:subdel:undo';         // نفس المفتاح، فالاسترجاع بيكمل شغل
+const PENDING_TTL = 900;                     // ١٥ دقيقة
 
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-}
-
-function clip(s, n) {
-  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-  return t.length > n ? t.slice(0, n - 1) + '…' : t;
-}
+const esc = menu.esc;
+const clip = parse.clip;
 
 async function tg(token, method, payload) {
   const r = await fetch(API + '/bot' + token + '/' + method, {
@@ -43,56 +45,161 @@ async function tg(token, method, payload) {
   return j.result;
 }
 
-function reply(token, chatId, text) {
-  return tg(token, 'sendMessage', {
+function reply(token, chatId, text, keyboard) {
+  const payload = {
     chat_id: chatId,
     text,
     parse_mode: 'HTML',
     link_preview_options: { is_disabled: true }
-  });
+  };
+  if (keyboard) payload.reply_markup = keyboard;
+  return tg(token, 'sendMessage', payload);
 }
 
-const HELP = [
-  '<b>ابعتلي الأسئلة بالشكل ده</b> (سؤال ورا سؤال، ولو حبيت حط سطر فاضي بينهم):',
-  '',
-  '<code>@ Pharmacology',
-  '# Antibiotics',
-  '',
-  'Q: The sample is a subset of the population.',
-  'ANS: صح',
-  'WHY: العينة جزء من المجتمع.',
-  '',
-  'Q: Which method selects every tenth case?',
-  'A) Simple random',
-  'B) Systematic',
-  'C) Quota',
-  'D) Convenience',
-  'ANS: B',
-  'WHY: بيختار كل عاشر فرد.</code>',
-  '',
-  '• <code>@</code> سطر المادة: لو مكتوب، الأسئلة بتنزل فيها (ولو مش موجودة بتتعمل). لو مش مكتوب، بتنزل في المادة الحالية.',
-  '• <code>#</code> سطر المحاضرة: كل اللي بعده بيتحط تحتها.',
-  '• صح/خطأ: <code>ANS: صح</code> أو <code>ANS: خطأ</code> من غير اختيارات.',
-  '• اختيار من متعدد: حط الاختيارات <code>A)</code> <code>B)</code> <code>C)</code> <code>D)</code> والإجابة حرفها.',
-  '• بالعربي ينفع كمان: <code>س:</code> للسؤال، <code>الإجابة:</code> للإجابة، <code>شرح:</code> للتفسير.',
-  '• WHY اختياري، لكنه بيظهر للطالب في مراجعة الغلط.',
-  '',
-  '<b>ملف؟</b> ابعتلي ملف <code>.txt</code> أو <code>.json</code> بنفس الصيغة وأنا أقراه كله مرة واحدة.',
-  '',
-  '<b>المواد:</b>',
-  '/subjects · كل المواد بأرقامها',
-  '/subject Pharmacology · تعمل مادة جديدة (أو تختارها لو موجودة)',
-  '/use s2 · تختار المادة اللي الأسئلة هتنزل فيها',
-  '/subjectdel s2 · تحذف مادة (بتسألك تأكيد الأول)',
-  '/restore · ترجّع مادة اتحذفت خلال ساعة',
-  '',
-  '<b>جوه المادة:</b>',
-  '/lecture Antibiotics · تحدد المحاضرة الحالية',
-  '/list · آخر الأسئلة في المادة الحالية',
-  '/del 5003 · تحذف سؤال برقمه',
-  '/undo · تلغي آخر دفعة كاملة',
-  '/help · الصيغة دي تاني'
-].join('\n');
+/** بيعدّل رسالة اللوحة في مكانها. لو مش قادر (رسالة قديمة/متمسوحة) يبعت واحدة جديدة. */
+async function show(token, chatId, messageId, view) {
+  const payload = {
+    chat_id: chatId,
+    text: view.text,
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
+    reply_markup: view.keyboard || { inline_keyboard: [] }
+  };
+  if (messageId) {
+    payload.message_id = messageId;
+    try {
+      await tg(token, 'editMessageText', payload);
+      return;
+    } catch (e) {
+      if (/not modified/i.test(String((e && e.message) || ''))) return;
+      delete payload.message_id;   // منمسحش الرسالة ولا بنوقف: بنبعت واحدة جديدة
+    }
+  }
+  await tg(token, 'sendMessage', payload);
+}
+
+/* ------------------------------------------------------------------ */
+/*  الشاشات (بنجيب البيانات ونسلّمها لـ lib/menu.js)                    */
+/* ------------------------------------------------------------------ */
+
+async function homeView() {
+  const cur = await subjects.current();
+  const counts = await custom.counts();
+  const list = await subjects.list();
+  const lecture = await custom.getLecture();
+  return menu.homeView({ cur, added: counts[cur.id] || 0, subjectsCount: list.length, lecture });
+}
+
+async function subjectsView(page, mode) {
+  const cur = await subjects.current();
+  const counts = await custom.counts();
+  let list = await subjects.list();
+  if (mode === 'del') list = list.filter(s => !s.builtin);
+  return menu.subjectsView({ cur, list, counts, page, mode });
+}
+
+async function listView(page, mode) {
+  const cur = await subjects.current();
+  const questions = await custom.list(cur.id);
+  return menu.listView({ cur, questions, page, mode });
+}
+
+/* ------------------------------------------------------------------ */
+/*  الأفعال (الأوامر المكتوبة والأزرار الاتنين بينادوا نفس الدوال)      */
+/* ------------------------------------------------------------------ */
+
+async function getPending() {
+  try { return JSON.parse((await store.get(PENDING_KEY)) || 'null'); } catch (e) { return null; }
+}
+
+async function setPending(p) {
+  return store.set(PENDING_KEY, JSON.stringify(p), { ex: PENDING_TTL });
+}
+
+async function deleteSubject(id) {
+  const found = await subjects.find(id);
+  if (!found) {
+    return menu.noticeView('⚠️ المادة <code>' + esc(id) + '</code> مش موجودة خلاص.\nيمكن اتحذفت قبل كده.', [
+      [menu.btn('🧹 المواد', 'delpick:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  if (found.builtin) {
+    return menu.noticeView('مادة <b>' + esc(found.name) + '</b> (' + esc(found.id) + ') هي البنك الأصلي، وأسئلتها في ملف <code>questions.js</code> على GitHub، فمش بتتحذف من البوت.\nلو عايز تشيلها، شيلها من الملف نفسه.', [
+      [menu.btn('🧹 المواد', 'delpick:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  const qs = await custom.list(found.id);
+  await store.set(UNDO_KEY, JSON.stringify({ sub: found, questions: qs, at: Date.now() }), { ex: 3600 });
+  const removed = await custom.removeAll(found.id);
+  let purged = { boardRows: 0, lectureRows: 0 };
+  try { purged = await purge.purgeSubject(found.id, found.name, qs.map(q => q.i)); } catch (e) { /* نكمل */ }
+  const wasCurrent = await subjects.current();
+  await subjects.remove(found.id);
+  if (wasCurrent.id === found.id) await subjects.setCurrent('s1');
+  await store.del(PENDING_KEY);
+  return menu.noticeView([
+    '🗑️ <b>اتحذفت مادة «' + esc(found.name) + '»</b> (' + esc(found.id) + ')',
+    'اتشال منها ' + removed.length + ' سؤال مضاف.',
+    'واتشال كمان ' + purged.boardRows + ' صف من لوحة المتصدرين، و ' + purged.lectureRows + ' سطر من إحصائيات المحاضرات.',
+    '',
+    'لو ده كان بالغلط: زرار «استرجاع» تحت (متاح ساعة).',
+    'بيرجّع المادة وأسئلتها، لكن نتايج الطلبة اللي كانت اتسجلت مش بترجع.'
+  ].join('\n'), [
+    [menu.btn('↩️ استرجاع المادة', 'restore'), menu.btn('🏠 القائمة', 'home')]
+  ]);
+}
+
+async function deleteQuestion(id) {
+  const gone = await custom.remove(id);
+  if (!gone) {
+    return menu.noticeView('مفيش سؤال بالرقم <code>' + esc(id) + '</code>.\nيمكن اتحذف قبل كده.', [
+      [menu.btn('📋 الأسئلة', 'dellist:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  const subj = await subjects.find(gone.sub || 's1');
+  return menu.noticeView('🗑️ اتحذف السؤال <code>' + esc(id) + '</code> من مادة <b>' +
+    esc(subj ? subj.name : (gone.sub || 's1')) + '</b>:\n' + esc(clip(gone.q, 90)), [
+    [menu.btn('📋 الأسئلة', 'dellist:0'), menu.btn('🏠 القائمة', 'home')]
+  ]);
+}
+
+async function undoBatch() {
+  const r = await custom.undo();
+  if (!r) {
+    return menu.noticeView('مفيش دفعة أخيرة مسجلة.\nتقدر تحذف سؤال برقمه من «🗑️ حذف سؤال».', [
+      [menu.btn('🗑️ حذف سؤال', 'dellist:0'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  return menu.noticeView(r.removed
+    ? '↩️ اتشالت آخر دفعة (' + r.removed + ' سؤال).'
+    : 'الدفعة الأخيرة كانت مش موجودة خلاص.', [
+    [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]
+  ]);
+}
+
+async function restoreSubject() {
+  let snap = null;
+  try { snap = JSON.parse((await store.get(UNDO_KEY)) || 'null'); } catch (e) { snap = null; }
+  if (!snap || !snap.sub) {
+    return menu.noticeView('مفيش مادة محذوفة قابلة للاسترجاع. (الاسترجاع متاح لمدة ساعة بعد الحذف.)', [
+      [menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  await subjects.restore(snap.sub);
+  const n = await custom.restoreMany(snap.questions);
+  await store.del(UNDO_KEY);
+  return menu.noticeView([
+    '↩️ رجعت مادة <b>' + esc(snap.sub.name) + '</b> (' + esc(snap.sub.id) + ') و ' + n + ' سؤال.',
+    'ملاحظة: نتايج الطلبة في المتصدرين والإحصائيات اللي اتشالت مع الحذف مش بترجع.'
+  ].join('\n'), [[menu.btn('🏠 القائمة', 'home')]]);
+}
+
+async function undoConfirmView() {
+  let info = null;
+  try { info = JSON.parse((await store.get(store.KEY.batch)) || 'null'); } catch (e) { info = null; }
+  const n = info && Array.isArray(info.ids) ? info.ids.length : 0;
+  return menu.confirmUndoView(n);
+}
 
 function summaryText(res, skipped, errors, subj) {
   const lines = [];
@@ -134,7 +241,7 @@ async function storeQuestions(parsed, chatId, token) {
     const msg = parsed.errors && parsed.errors.length
       ? summaryText({ added: [] }, 0, parsed.errors, await subjects.current())
       : 'مفيش أسئلة مفهومة في الرسالة. اكتب /help تشوف الصيغة.';
-    await reply(token, chatId, msg);
+    await reply(token, chatId, msg, menu.kb([[menu.btn('ℹ️ المساعدة', 'help'), menu.btn('🏠 القائمة', 'home')]]));
     return;
   }
   const picked = await resolveSubject(parsed);
@@ -143,7 +250,7 @@ async function storeQuestions(parsed, chatId, token) {
   const res = await custom.addMany(parsed.questions, subj.id, lec);
   let text = summaryText(res, res.skipped, parsed.errors, subj);
   if (picked.created) text = '🆕 عملت مادة جديدة: <b>' + esc(subj.name) + '</b> (' + esc(subj.id) + ')\n' + text;
-  await reply(token, chatId, text);
+  await reply(token, chatId, text, menu.kb([[menu.btn('📋 عرض الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]]));
 }
 
 async function importDocument(token, msg, chatId) {
@@ -166,40 +273,51 @@ async function importDocument(token, msg, chatId) {
   await storeQuestions(parsed, chatId, token);
 }
 
-async function subjectsText() {
-  const list = await subjects.list();
-  const counts = await custom.counts();
-  const cur = await subjects.current();
-  const lines = ['📚 <b>المواد (' + list.length + ')</b>', ''];
-  list.forEach(s => {
-    const n = counts[s.id] || 0;
-    const mark = s.id === cur.id ? ' ✅' : '';
-    const extra = s.builtin ? 'البنك الأصلي' : 'مادة مضافة';
-    lines.push('<code>' + esc(s.id) + '</code> · <b>' + esc(s.name) + '</b>' + mark +
-      '\n   ' + extra + (n ? ' + ' + n + ' سؤال مضاف' : ''));
-  });
-  lines.push('', '✅ = المادة الحالية. تغييرها: <code>/use s2</code>');
-  return lines.join('\n');
-}
+/* ------------------------------------------------------------------ */
+/*  الأوامر المكتوبة (إنجليزي أو عربي)                                  */
+/* ------------------------------------------------------------------ */
 
 async function handleCommand(token, chatId, text) {
-  const parts = text.trim().split(/\s+/);
-  const cmd = parts[0].toLowerCase().replace(/@[\w_]+$/, '');
-  const arg = parts.slice(1).join(' ').trim();
+  const parts = String(text).trim().split(/\s+/);
+  let cmd = menu.command(parts[0]);
+  let arg = parts.slice(1).join(' ').trim();
 
-  if (['/help', '/start', '/format'].includes(cmd)) {
-    await reply(token, chatId, HELP);
+  // «/حذف مادة» مكتوبة بكلمتين: نعاملها حذف مادة، مش حذف سؤال برقم «مادة»
+  if (cmd === 'del' && arg && ['ماده', 'الماده', 'subject'].includes(menu.norm(arg))) {
+    cmd = 'subjectdel';
+    arg = '';
+  }
+
+  if (!cmd) {
+    await reply(token, chatId, 'مش فاهم الأمر ده. اكتب /help أو /menu، أو استخدم الأزرار.', menu.kb([
+      [menu.btn('🎛️ لوحة التحكم', 'home'), menu.btn('ℹ️ المساعدة', 'help')]
+    ]));
     return;
   }
 
-  if (cmd === '/subjects') {
-    await reply(token, chatId, await subjectsText());
+  if (cmd === 'menu') {
+    const v = await homeView();
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/subject') {
+  if (cmd === 'help') {
+    const v = menu.helpView();
+    await reply(token, chatId, v.text, v.keyboard);
+    return;
+  }
+
+  if (cmd === 'subjects') {
+    const v = await subjectsView(0, 'use');
+    await reply(token, chatId, v.text, v.keyboard);
+    return;
+  }
+
+  if (cmd === 'subject') {
     if (!arg) {
-      await reply(token, chatId, 'اكتب اسم المادة: <code>/subject Pharmacology</code>');
+      await reply(token, chatId, 'اكتب اسم المادة: <code>/subject Pharmacology</code>', menu.kb([
+        [menu.btn('📚 المواد', 'subs:0'), menu.btn('🏠 القائمة', 'home')]
+      ]));
       return;
     }
     const made = await subjects.create(arg);
@@ -208,97 +326,88 @@ async function handleCommand(token, chatId, text) {
       return;
     }
     await subjects.setCurrent(made.subject.id);
-    await reply(token, chatId, made.existed
+    const v = await homeView();
+    v.text = (made.existed
       ? '✅ المادة <b>' + esc(made.subject.name) + '</b> (' + esc(made.subject.id) + ') بقت هي الحالية.'
-      : '🆕 عملت مادة جديدة: <b>' + esc(made.subject.name) + '</b> (' + esc(made.subject.id) + ')\nأي أسئلة تبعتاها من دلوقتي هتنزل فيها.');
+      : '🆕 عملت مادة جديدة: <b>' + esc(made.subject.name) + '</b> (' + esc(made.subject.id) + ')\nأي أسئلة تبعتاها من دلوقتي هتنزل فيها.')
+      + '\n\n' + v.text;
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/use') {
+  if (cmd === 'use') {
     if (!arg) {
-      await reply(token, chatId, await subjectsText());
+      const v = await subjectsView(0, 'use');
+      await reply(token, chatId, v.text, v.keyboard);
       return;
     }
     const found = await subjects.find(arg);
     if (!found) {
-      await reply(token, chatId, 'مفيش مادة بالاسم أو الرقم ده. اكتب /subjects تشوف اللي عندك.');
+      await reply(token, chatId, 'مفيش مادة بالاسم أو الرقم ده. اكتب /subjects تشوف اللي عندك.', menu.kb([
+        [menu.btn('📚 المواد', 'subs:0'), menu.btn('🏠 القائمة', 'home')]
+      ]));
       return;
     }
     await subjects.setCurrent(found.id);
-    await reply(token, chatId, '✅ بقيت شغال على مادة <b>' + esc(found.name) + '</b> (' + esc(found.id) + ')');
+    const v = await homeView();
+    v.text = '✅ بقيت شغال على مادة <b>' + esc(found.name) + '</b> (' + esc(found.id) + ')\n\n' + v.text;
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/list') {
-    const cur = await subjects.current();
-    const list = await custom.list(cur.id);
-    if (!list.length) {
-      await reply(token, chatId, 'مفيش أسئلة مضافة في مادة «' + esc(cur.name) + '» لسه. ابعت /help تشوف الصيغة.');
-      return;
-    }
-    const last = list.slice(-12).reverse();
-    const lines = ['📚 <b>' + esc(cur.name) + '</b> (' + esc(cur.id) + ') · ' + list.length + ' سؤال مضاف',
-      '', 'آخر ' + last.length + ':', ''];
-    last.forEach(q => {
-      const t = q.s === 'tf' ? 'صح/خطأ' : q.s === 'mcq' ? 'اختيار' : q.s === 'list' ? 'عدّد' : 'تطبيقي';
-      lines.push('<code>' + q.i + '</code> · ' + esc(clip(q.l, 24)) + ' · ' + t + '\n   ' + esc(clip(q.q, 64)));
-    });
-    lines.push('', 'تحذف واحد؟ <code>/del 5003</code>');
-    await reply(token, chatId, lines.join('\n'));
+  if (cmd === 'list') {
+    const v = await listView(0, 'view');
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/del' || cmd === '/delete') {
+  if (cmd === 'del') {
     const id = Number(arg);
     if (!id) {
-      await reply(token, chatId, 'اكتب رقم السؤال: <code>/del 5003</code>');
+      await reply(token, chatId, 'اكتب رقم السؤال: <code>/del 5003</code>\nأو اختار من الأزرار:', menu.kb([
+        [menu.btn('🗑️ حذف سؤال', 'dellist:0'), menu.btn('🏠 القائمة', 'home')]
+      ]));
       return;
     }
-    const gone = await custom.remove(id);
-    if (!gone) {
-      await reply(token, chatId, 'مفيش سؤال بالرقم ' + id + '. اكتب /list تشوف الأرقام.');
-      return;
-    }
-    const subj = await subjects.find(gone.sub || 's1');
-    await reply(token, chatId, '🗑️ اتحذف السؤال <code>' + id + '</code> من مادة <b>' +
-      esc(subj ? subj.name : (gone.sub || 's1')) + '</b>: ' + esc(clip(gone.q, 70)));
+    const v = await deleteQuestion(id);
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/undo') {
-    const r = await custom.undo();
-    if (!r) {
-      await reply(token, chatId, 'مفيش دفعة أخيرة مسجلة. استخدم <code>/del رقم</code>.');
-      return;
-    }
-    await reply(token, chatId, r.removed
-      ? '↩️ اتشالت آخر دفعة (' + r.removed + ' سؤال).'
-      : 'الدفعة الأخيرة كانت مش موجودة خلاص.');
+  if (cmd === 'undo') {
+    const v = await undoBatch();
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/lecture') {
+  if (cmd === 'lecture') {
     if (!arg) {
       const cur = await subjects.current();
       const lec = await custom.getLecture();
       await reply(token, chatId, lec
         ? 'المحاضرة الحالية في «' + esc(cur.name) + '»: <b>' + esc(lec) + '</b>\nتغييرها: <code>/lecture Sampling</code>'
-        : 'مفيش محاضرة محددة. اكتب <code>/lecture Sampling</code> أو حط سطر <code># Sampling</code> قبل الأسئلة.');
+        : 'مفيش محاضرة محددة. اكتب <code>/lecture Sampling</code> أو حط سطر <code># Sampling</code> قبل الأسئلة.',
+        menu.kb([[menu.btn('🏠 القائمة', 'home')]]));
       return;
     }
     await custom.setLecture(arg);
-    await reply(token, chatId, '✅ المحاضرة بقت: <b>' + esc(clip(arg, 80)) + '</b>');
+    await reply(token, chatId, '✅ المحاضرة بقت: <b>' + esc(clip(arg, 80)) + '</b>', menu.kb([
+      [menu.btn('➕ إضافة أسئلة', 'add'), menu.btn('🏠 القائمة', 'home')]
+    ]));
     return;
   }
 
-  if (cmd === '/subjectdel' || cmd === '/delsubject') {
+  if (cmd === 'subjectdel') {
     if (!arg) {
-      await reply(token, chatId, 'اكتب اسم أو رقم المادة: <code>/subjectdel s2</code>\nتشوف المواد: /subjects');
+      const v = await subjectsView(0, 'del');
+      await reply(token, chatId, v.text, v.keyboard);
       return;
     }
     const found = await subjects.find(arg);
     if (!found) {
-      await reply(token, chatId, 'مفيش مادة بالاسم أو الرقم ده. اكتب /subjects تشوف اللي عندك.');
+      await reply(token, chatId, 'مفيش مادة بالاسم أو الرقم ده. اكتب /subjects تشوف اللي عندك.', menu.kb([
+        [menu.btn('📚 المواد', 'subs:0'), menu.btn('🏠 القائمة', 'home')]
+      ]));
       return;
     }
     if (found.builtin) {
@@ -306,79 +415,221 @@ async function handleCommand(token, chatId, text) {
       return;
     }
     const qs = await custom.list(found.id);
-    await store.set('quiz:subdel:pending', JSON.stringify({ id: found.id, name: found.name, at: Date.now() }), { ex: 900 });
-    await reply(token, chatId, [
-      '⚠️ <b>تأكيد حذف مادة</b>',
-      '',
-      'المادة: <b>' + esc(found.name) + '</b> (' + esc(found.id) + ')',
-      'الأسئلة المضافة اللي هتتحذف: ' + qs.length,
-      '',
-      'كمان نتايج المادة دي في المتصدرين والإحصائيات هتتشال، عشان الصفحات تفضل متسقة.',
-      '',
-      'لو متأكد، اكتب خلال ١٥ دقيقة:',
-      '<code>/confirm ' + esc(found.id) + '</code>',
-      '',
-      'وللإلغاء: <code>/cancel</code> أو أي رسالة تانية.'
-    ].join('\n'));
+    await setPending({ id: found.id, name: found.name, at: Date.now() });
+    const v = menu.confirmSubjectView(found, qs.length);
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/cancel') {
-    await store.del('quiz:subdel:pending');
-    await reply(token, chatId, 'اتلغى الحذف. مفيش حاجة اتشالت.');
+  if (cmd === 'cancel') {
+    await store.del(PENDING_KEY);
+    const v = await homeView();
+    v.text = 'اتلغى الحذف. مفيش حاجة اتشالت.\n\n' + v.text;
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/confirm') {
-    let pending = null;
-    try { pending = JSON.parse((await store.get('quiz:subdel:pending')) || 'null'); } catch (e) { pending = null; }
+  if (cmd === 'confirm') {
+    const pending = await getPending();
     if (!pending) {
-      await reply(token, chatId, 'مفيش حذف مستني تأكيد. ابدأ بـ <code>/subjectdel اسم-المادة</code>.');
+      await reply(token, chatId, 'مفيش حذف مستني تأكيد. ابدأ من زرار «🧹 حذف مادة» أو <code>/subjectdel اسم-المادة</code>.', menu.kb([
+        [menu.btn('🧹 حذف مادة', 'delpick:0'), menu.btn('🏠 القائمة', 'home')]
+      ]));
       return;
     }
     if (arg && arg !== pending.id && arg.toLowerCase() !== String(pending.name).toLowerCase()) {
-      await reply(token, chatId, 'التأكيد مش مطابق. اكتب <code>/confirm ' + esc(pending.id) + '</code> بالظبط، أو /cancel.');
+      await reply(token, chatId, 'التأكيد مش مطابق. اكتب <code>/confirm ' + esc(pending.id) + '</code> بالظبط، أو /cancel.', menu.kb([
+        [menu.btn('✅ تأكيد ' + pending.id, 'dsubok:' + pending.id), menu.btn('❌ إلغاء', 'cxl')]
+      ]));
       return;
     }
-    const qs = await custom.list(pending.id);
-    await store.set('quiz:subdel:undo', JSON.stringify({ sub: pending, questions: qs, at: Date.now() }), { ex: 3600 });
-    const removed = await custom.removeAll(pending.id);
-    let purged = { boardRows: 0, lectureRows: 0 };
-    try { purged = await purge.purgeSubject(pending.id, pending.name, qs.map(q => q.i)); } catch (e) { /* نكمل */ }
-    await subjects.remove(pending.id);
-    const cur = await subjects.current();
-    if (cur.id === pending.id) await subjects.setCurrent('s1');
-    await store.del('quiz:subdel:pending');
-    await reply(token, chatId, [
-      '🗑️ <b>اتحذفت مادة «' + esc(pending.name) + '»</b> (' + esc(pending.id) + ')',
-      'اتشال منها ' + removed.length + ' سؤال مضاف.',
-      'واتشال كمان ' + purged.boardRows + ' صف من لوحة المتصدرين، و ' + purged.lectureRows + ' سطر من إحصائيات المحاضرات.',
-      '',
-      'لو ده كان بالغلط: <code>/restore</code> خلال ساعة.',
-      'بيرجّع المادة وأسئلتها، لكن نتايج الطلبة اللي كانت اتسجلت مش بترجع.'
-    ].join('\n'));
+    const v = await deleteSubject(pending.id);
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  if (cmd === '/restore') {
-    let snap = null;
-    try { snap = JSON.parse((await store.get('quiz:subdel:undo')) || 'null'); } catch (e) { snap = null; }
-    if (!snap || !snap.sub) {
-      await reply(token, chatId, 'مفيش مادة محذوفة قابلة للاسترجاع. (الاسترجاع متاح لمدة ساعة بعد الحذف.)');
-      return;
-    }
-    await subjects.restore(snap.sub);
-    const n = await custom.restoreMany(snap.questions);
-    await store.del('quiz:subdel:undo');
-    await reply(token, chatId, [
-      '↩️ رجعت مادة <b>' + esc(snap.sub.name) + '</b> (' + esc(snap.sub.id) + ') و ' + n + ' سؤال.',
-      'ملاحظة: نتايج الطلبة في المتصدرين والإحصائيات اللي اتشالت مع الحذف مش بترجع.'
-    ].join('\n'));
+  if (cmd === 'restore') {
+    const v = await restoreSubject();
+    await reply(token, chatId, v.text, v.keyboard);
     return;
   }
 
-  await reply(token, chatId, 'مش فاهم الأمر ده. اكتب /help.');
+  await reply(token, chatId, 'مش فاهم الأمر ده. اكتب /help.', menu.kb([
+    [menu.btn('🎛️ لوحة التحكم', 'home'), menu.btn('ℹ️ المساعدة', 'help')]
+  ]));
 }
+
+/* ------------------------------------------------------------------ */
+/*  الأزرار (callback_query)                                           */
+/* ------------------------------------------------------------------ */
+
+async function handleCallback(token, chatId, cb) {
+  const data = String(cb.data || '');
+  const messageId = cb.message && cb.message.message_id;
+  const cut = data.indexOf(':');
+  const head = cut === -1 ? data : data.slice(0, cut);
+  const arg = cut === -1 ? '' : data.slice(cut + 1);
+
+  let answered = false;
+  async function answer(text, alert) {
+    if (answered) return;
+    answered = true;
+    const payload = { callback_query_id: cb.id };
+    if (text) {
+      payload.text = clip(text, 190);
+      payload.show_alert = !!alert;
+    }
+    try { await tg(token, 'answerCallbackQuery', payload); } catch (e) { /* الزر بيسيب السبينر */ }
+  }
+
+  try {
+    if (head === 'nop') { await answer(''); return; }
+
+    if (head === 'home') { await answer(''); await show(token, chatId, messageId, await homeView()); return; }
+
+    if (head === 'help') { await answer(''); await show(token, chatId, messageId, menu.helpView()); return; }
+
+    if (head === 'add') {
+      await answer('');
+      await show(token, chatId, messageId, menu.addView(await subjects.current()));
+      return;
+    }
+
+    if (head === 'subs') {
+      await answer('');
+      await show(token, chatId, messageId, await subjectsView(Number(arg) || 0, 'use'));
+      return;
+    }
+
+    if (head === 'delpick') {
+      await answer('');
+      await show(token, chatId, messageId, await subjectsView(Number(arg) || 0, 'del'));
+      return;
+    }
+
+    if (head === 'use') {
+      const found = await subjects.find(arg);
+      if (!found) {
+        await answer('المادة دي مش موجودة خلاص. اختار واحدة من القائمة.', true);
+        await show(token, chatId, messageId, await subjectsView(0, 'use'));
+        return;
+      }
+      await subjects.setCurrent(found.id);
+      await answer('المادة الحالية: ' + found.name);
+      const v = await homeView();
+      v.text = '✅ المادة الحالية بقت <b>' + esc(found.name) + '</b> (' + esc(found.id) + ')\n\n' + v.text;
+      await show(token, chatId, messageId, v);
+      return;
+    }
+
+    if (head === 'dsub') {
+      const found = await subjects.find(arg);
+      if (!found) {
+        await answer('المادة دي مش موجودة خلاص.', true);
+        await show(token, chatId, messageId, await subjectsView(0, 'del'));
+        return;
+      }
+      if (found.builtin) {
+        await answer('مادة s1 هي البنك الأصلي ومش بتتحذف من البوت.', true);
+        await show(token, chatId, messageId, await subjectsView(0, 'del'));
+        return;
+      }
+      const qs = await custom.list(found.id);
+      await setPending({ id: found.id, name: found.name, at: Date.now() });
+      await answer('');
+      await show(token, chatId, messageId, menu.confirmSubjectView(found, qs.length));
+      return;
+    }
+
+    if (head === 'dsubok') {
+      const pending = await getPending();
+      if (!pending) {
+        await answer('التأكيد ده انتهت صلاحيته (١٥ دقيقة). اختار المادة تاني.', true);
+        await show(token, chatId, messageId, await subjectsView(0, 'del'));
+        return;
+      }
+      if (arg && pending.id !== arg) {
+        await answer('التأكيد مش مطابق للمادة المستنية. ابدأ من الأول.', true);
+        await show(token, chatId, messageId, await subjectsView(0, 'del'));
+        return;
+      }
+      const view = await deleteSubject(pending.id);
+      await answer('اتحذفت.', false);
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
+    if (head === 'cxl') {
+      await store.del(PENDING_KEY);
+      await answer('اتلغى، مفيش حاجة اتشالت.');
+      const v = await homeView();
+      v.text = '❌ اتلغى الحذف. مفيش حاجة اتشالت.\n\n' + v.text;
+      await show(token, chatId, messageId, v);
+      return;
+    }
+
+    if (head === 'list') {
+      await answer('');
+      await show(token, chatId, messageId, await listView(Number(arg) || 0, 'view'));
+      return;
+    }
+
+    if (head === 'dellist') {
+      await answer('');
+      await show(token, chatId, messageId, await listView(Number(arg) || 0, 'del'));
+      return;
+    }
+
+    if (head === 'del') {
+      const id = Number(arg);
+      const all = await custom.all();
+      const q = all.find(x => Number(x.i) === id);
+      if (!q) {
+        await answer('السؤال ده مش موجود خلاص.', true);
+        await show(token, chatId, messageId, await listView(0, 'del'));
+        return;
+      }
+      await answer('');
+      await show(token, chatId, messageId, menu.confirmQuestionView(q));
+      return;
+    }
+
+    if (head === 'delok') {
+      const view = await deleteQuestion(Number(arg));
+      await answer('اتحذف.');
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
+    if (head === 'undo') {
+      await answer('');
+      await show(token, chatId, messageId, await undoConfirmView());
+      return;
+    }
+
+    if (head === 'undook') {
+      const view = await undoBatch();
+      await answer('');
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
+    if (head === 'restore') {
+      const view = await restoreSubject();
+      await answer('');
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
+    // زر من نسخة قديمة أو بيانات مش مفهومة: منسيبش الزر بيلف
+    await answer('الزرار ده قديم. جبتلك القائمة من جديد.', false);
+    await show(token, chatId, messageId, await homeView());
+  } finally {
+    await answer('');
+  }
+}
+
+/* ------------------------------------------------------------------ */
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -407,7 +658,39 @@ module.exports = async function handler(req, res) {
   if (typeof update === 'string') {
     try { update = JSON.parse(update); } catch (e) { update = null; }
   }
-  const msg = update && update.message;
+  if (!update || typeof update !== 'object') {
+    res.status(200).json({ ok: true, ignored: true });
+    return;
+  }
+
+  /* ---- ضغط زر ---- */
+  const cb = update.callback_query;
+  if (cb) {
+    const fromId = String((cb.from && cb.from.id) || '');
+    const msgChat = String((cb.message && cb.message.chat && cb.message.chat.id) || fromId);
+    if (fromId !== owner || msgChat !== owner) {
+      res.status(200).json({ ok: true, ignored: 'not_owner' });
+      return;
+    }
+    try {
+      await handleCallback(token, owner, cb);
+      res.status(200).json({ ok: true });
+    } catch (e) {
+      const code = (e && e.code) || 'error';
+      try {
+        await tg(token, 'answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: code === 'no_store' ? 'التخزين مش متظبط على الموقع.' : 'حصلت مشكلة. جرّب تاني.',
+          show_alert: true
+        });
+      } catch (err) { /* ignore */ }
+      res.status(200).json({ ok: false, error: code });
+    }
+    return;
+  }
+
+  /* ---- رسالة عادية ---- */
+  const msg = update.message;
   if (!msg || !msg.chat) {
     res.status(200).json({ ok: true, ignored: true });
     return;
@@ -429,7 +712,7 @@ module.exports = async function handler(req, res) {
       } else if (text.trim().startsWith('/')) {
         await handleCommand(token, chatId, text);
       } else {
-        await store.del('quiz:subdel:pending');   // أي رسالة عادية بتلغي حذف مستني تأكيد
+        await store.del(PENDING_KEY);   // أي رسالة عادية بتلغي حذف مستني تأكيد
         const parsed = parse.parseText(text);
         await storeQuestions(parsed, chatId, token);
       }
