@@ -65,6 +65,28 @@ let subject = new URLSearchParams(location.search).get('subject') || 'all';
 let subjects = [];
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- الشرح اللي فيه أجزاء مفصولة بـ | ---------- */
+const WHY_LABEL = /^([^\s:：][^:：]{0,24})[:：]\s*([\s\S]+)$/;
+function whyParts(e){
+  const t = String(e == null ? '' : e);
+  if(t.indexOf('|') === -1) return null;
+  const parts = t.split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+  if(parts.length < 2) return null;
+  return parts.map(p => {
+    const m = p.match(WHY_LABEL);
+    if(m && m[2].trim()) return { label: m[1].trim(), text: m[2].trim() };
+    return { label: '', text: p };
+  });
+}
+/* شرح عادي زي ما هو، أو أجزاء كل واحد في سطر بعنوانه */
+function whyHtml(e){
+  const parts = whyParts(e);
+  if(!parts) return esc(e);
+  return parts.map(p => '<span class="why-line">'
+    + (p.label ? '<strong>' + esc(p.label) + ':</strong> ' : '') + esc(p.text) + '</span>').join('');
+}
+
 const pctOf = (w, s) => s > 0 ? Math.round(w / s * 100) : 0;
 const cls = p => p >= 60 ? 'hi' : p >= 35 ? 'mid' : '';
 const letter = i => ['a','b','c','d'][i];
@@ -100,7 +122,7 @@ function answerHtml(q){
   } else if(q.s === 'mcq' && typeof q.a === 'number' && q.o && q.o[q.a] != null){
     parts.push('<div class="ans-line">الإجابة الصح: <b>' + letter(q.a) + '. ' + esc(q.o[q.a]) + '</b></div>');
   }
-  if(q.e) parts.push('<div class="why"><b>ليه دي الصح؟</b><span>' + esc(q.e) + '</span></div>');
+  if(q.e) parts.push('<div class="why"><b>ليه دي الصح؟</b><span>' + whyHtml(q.e) + '</span></div>');
   else if(q.m) parts.push('<div class="model"><h4>الإجابة النموذجية</h4>' + modelHtml(q) + '</div>');
   else parts.push('<div class="muted small" style="margin-top:6px">مفيش شرح مكتوب للسؤال ده لسه.</div>');
   return parts.join('');

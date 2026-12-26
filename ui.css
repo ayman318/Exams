@@ -106,6 +106,9 @@ p{margin:0 0 10px}
 }
 .why b{display:block;font-size:12px;color:var(--accent);margin-bottom:4px;letter-spacing:.02em}
 .why span{unicode-bidi:plaintext}
+.why span.why-line{display:block;unicode-bidi:plaintext;margin-top:6px}
+.why span.why-line:first-child{margin-top:2px}
+.why strong{color:var(--accent);font-weight:700}
 .qmore .model{
   margin-top:8px;background:var(--good-soft);border:1px solid color-mix(in srgb, var(--good) 35%, transparent);
   border-radius:10px;padding:10px 12px;

@@ -1,5 +1,5 @@
 /* كاش الموقع: بيخلي الاختبار يشتغل من غير نت بعد أول زيارة */
-const VERSION = 'srb-v6';
+const VERSION = 'srb-v7';
 
 const CORE = [
   '/',

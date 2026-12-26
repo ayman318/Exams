@@ -495,6 +495,28 @@ function show(name){
   window.scrollTo(0,0);
 }
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- الشرح اللي فيه أجزاء مفصولة بـ | ---------- */
+const WHY_LABEL = /^([^\s:：][^:：]{0,24})[:：]\s*([\s\S]+)$/;
+function whyParts(e){
+  const t = String(e == null ? '' : e);
+  if(t.indexOf('|') === -1) return null;
+  const parts = t.split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+  if(parts.length < 2) return null;
+  return parts.map(p => {
+    const m = p.match(WHY_LABEL);
+    if(m && m[2].trim()) return { label: m[1].trim(), text: m[2].trim() };
+    return { label: '', text: p };
+  });
+}
+/* شرح عادي زي ما هو، أو أجزاء كل واحد في سطر بعنوانه */
+function whyHtml(e){
+  const parts = whyParts(e);
+  if(!parts) return esc(e);
+  return parts.map(p => '<span class="why-line">'
+    + (p.label ? '<strong>' + esc(p.label) + ':</strong> ' : '') + esc(p.text) + '</span>').join('');
+}
+
 function isAnswered(id){
   const a = state.ans[id];
   if(!a) return false;
@@ -1123,7 +1145,7 @@ function whyBlock(q){
   btn.className = 'ghost why-btn';
   const box = document.createElement('div');
   box.className = 'why' + (whyOpen[q.i] ? '' : ' hidden');
-  box.innerHTML = '<b>ليه دي الصح؟</b><span>' + esc(q.e) + '</span>';
+  box.innerHTML = '<b>ليه دي الصح؟</b><span>' + whyHtml(q.e) + '</span>';
   btn.textContent = whyOpen[q.i] ? 'إخفاء الشرح' : 'اشرح ليه؟';
   btn.onclick = () => {
     whyOpen[q.i] = !whyOpen[q.i];
@@ -1232,7 +1254,7 @@ function reviewHtml(ids){
             + '<div class="model"><h4>الإجابة النموذجية</h4>' + modelHtml(q) + '</div>';
     }
     const why = (q.s === 'tf' || q.s === 'mcq') && q.e
-      ? '<div class="why"><b>ليه دي الصح؟</b><span>' + esc(q.e) + '</span></div>' : '';
+      ? '<div class="why"><b>ليه دي الصح؟</b><span>' + whyHtml(q.e) + '</span></div>' : '';
     return '<div class="rv">'
       + '<div class="rv-head"><span class="rv-num">#' + (n+1) + '</span>'
       + '<span class="tag lec" style="margin:0">' + esc(q.l) + '</span>' + verdict + '</div>'
@@ -1314,14 +1336,20 @@ function heroBadge(){
 }
 
 function mergeSubjects(list){
-  let added = 0;
+  let changed = 0;
   (list || []).forEach(x => {
-    if(!x || !x.id || SUBJECTS.some(s => s.id === x.id)) return;
+    if(!x || !x.id) return;
+    const hit = SUBJECTS.find(s => s.id === x.id);
+    if(hit){
+      // الاسم بيتحدّث كمان: تغيير اسم المادة من البوت لازم يبان هنا
+      if(x.name && hit.name !== x.name){ hit.name = x.name; changed++; }
+      return;
+    }
     SUBJECTS.push({ id: x.id, name: x.name || x.id });
-    added++;
+    changed++;
   });
   if(!SUBJECTS.some(s => s.id === subSel)) subSel = SUBJECTS[0].id;
-  return added;
+  return changed;
 }
 
 /* دمج الأسئلة اللي جت من تيليجرام */
