@@ -87,6 +87,34 @@ p{margin:0 0 10px}
 .pill{font-size:12px;font-weight:700;border-radius:7px;padding:2px 8px;background:var(--bad-soft);color:var(--bad)}
 .pill.ok{background:var(--good-soft);color:var(--good)}
 .pill.n{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+/* سؤال في الإحصائيات بيتفتح بضغطة ويوري الشرح */
+.qbtn{
+  display:block;width:100%;background:none;border:0;margin:0;padding:0;
+  font:inherit;color:inherit;text-align:start;cursor:pointer;
+}
+.qbtn .qt{display:block}
+.qbtn .qm{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+.qbtn:hover .qt{color:var(--accent)}
+.qmore-t{display:inline-block;margin-top:7px;font-size:12.5px;font-weight:700;color:var(--accent)}
+.qitem.open .qmore-t{color:var(--muted)}
+.qmore{margin-top:9px;font-size:13.5px}
+.qmore .ans-line{font-size:13.5px;color:var(--muted);margin:0 0 7px}
+.qmore .ans-line b{color:var(--ink);text-align:left;direction:ltr;unicode-bidi:isolate}
+.why{
+  margin-top:8px;background:var(--bg);border:1px solid var(--line);
+  border-inline-start:3px solid var(--accent);border-radius:10px;padding:10px 12px;font-size:13.5px;
+}
+.why b{display:block;font-size:12px;color:var(--accent);margin-bottom:4px;letter-spacing:.02em}
+.why span{unicode-bidi:plaintext}
+.qmore .model{
+  margin-top:8px;background:var(--good-soft);border:1px solid color-mix(in srgb, var(--good) 35%, transparent);
+  border-radius:10px;padding:10px 12px;
+}
+.qmore .model h4{margin:0 0 6px;font-size:12px;font-weight:700;color:var(--good)}
+.qmore .model ol{margin:0;padding-inline-start:18px;font-size:13.5px;text-align:left;direction:ltr}
+.qmore .model dl{margin:0;font-size:13.5px}
+.qmore .model dt{font-weight:700;text-align:left;direction:ltr;margin-top:6px}
+.qmore .model dd{margin:2px 0 0;text-align:left;direction:ltr}
 .kpis{display:flex;gap:10px;flex-wrap:wrap}
 .kpi{flex:1 1 30%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .kpi b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}

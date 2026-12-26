@@ -270,6 +270,7 @@ textarea:focus{border-color:var(--accent)}
 }
 .why b{display:block;font-size:12px;color:var(--accent);margin-bottom:4px;letter-spacing:.02em}
 .why span{unicode-bidi:plaintext}
+.why-btn{margin-top:12px;width:100%}
 .board-note{font-size:13.5px;margin-top:12px;text-align:center;color:var(--muted)}
 .board-note a{color:var(--accent);font-weight:700}
 </style>
@@ -282,7 +283,6 @@ textarea:focus{border-color:var(--accent)}
     <nav class="topnav">
       <a href="leaderboard">المتصدرين</a>
       <a href="stats">الإحصائيات</a>
-      <a href="howto">أسئلة جديدة</a>
     </nav>
     <div class="hero">
       <span class="badge" id="hero-badge">280 سؤال</span>
@@ -302,7 +302,7 @@ textarea:focus{border-color:var(--accent)}
       <div class="card-title">اسمك <span class="cap">مطلوب</span></div>
       <label class="field" for="name-input">
         <input id="name-input" type="text" inputmode="text" autocomplete="name" maxlength="40"
-               placeholder="اكتب اسمك زي ما تحب يظهر في الرسالة" aria-describedby="name-err">
+               placeholder="اكتب اسمك" aria-describedby="name-err">
       </label>
       <div class="err hidden" id="name-err">اكتب اسمك الأول عشان نعرف مين اللي حلّ.</div>
     </div>
@@ -438,6 +438,7 @@ BANK.forEach(q => BY_ID[q.i] = q);
 const $ = id => document.getElementById(id);
 let state = null;         // {ids:[], i, ans:{}, note:{}, src, lec}
 let revealed = {};        // id -> true, session only
+let whyOpen = {};         // id -> true: شرح السؤال مفتوح في وضع التدريب
 let selCount = 25;
 let srcSel = 'all';
 let lecSel = null;
@@ -828,7 +829,7 @@ function buildCount(){
     const n = Number(c.dataset.n);
     c.classList.toggle('active', n === 0 ? selCount === max : selCount === n);
   });
-  $('start-btn').disabled = max === 0;
+  syncName(false);   // الزرار بيفضل مقفول لو الاسم مش صالح أو مفيش أسئلة
 }
 
 function capNote(msg){
@@ -855,17 +856,57 @@ $('count-range').addEventListener('input', e => {
 });
 
 /* ---------- start ---------- */
-function nameInvalid(on){
+/* الاسم: حروف عربي أو إنجليزي ومسافات بين الأسماء بس.
+   مسموح: أ إ آ ء ؤ ئ والحركات (التشكيل) والتطويل، والحروف اللاتينية الكبيرة والصغيرة.
+   ممنوع: الأرقام (عربي أو إنجليزي) والرموز وعلامات الترقيم. */
+const NAME_ALLOWED = /^[A-Za-z\u0621-\u064A\u066E-\u06D3\u064B-\u065F\u0670\u06D6-\u06ED ]+$/;
+const NAME_DIGIT = /[0-9\u0660-\u0669\u06F0-\u06F9]/;
+
+function cleanName(v){
+  return String(v == null ? '' : v).replace(/[\u200c\u200d\u00a0]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function nameCheck(v){
+  const nm = cleanName(v);
+  if(!nm) return { ok:false, msg:'اكتب اسمك الأول عشان نعرف مين اللي حلّ.' };
+  if(NAME_DIGIT.test(nm)) return { ok:false, msg:'الاسم مينفعش يكون فيه أرقام. اكتبه حروف بس.' };
+  if(!NAME_ALLOWED.test(nm)) return { ok:false, msg:'الاسم مينفعش يكون فيه رموز أو علامات. حروف عربي أو إنجليزي بس، والمسافات بين الأسماء.' };
+  if(nm.length > 40) return { ok:false, msg:'الاسم طويل أوي. ٤٠ حرف بالكتير.' };
+  return { ok:true, name: nm };
+}
+
+let nameTouched = false;
+
+function showNameError(msg){
   const el = $('name-input'), err = $('name-err');
   if(!el || !err) return;
-  el.setAttribute('aria-invalid', on ? 'true' : 'false');
-  err.classList.toggle('hidden', !on);
+  el.setAttribute('aria-invalid', 'true');
+  if(msg) err.textContent = msg;
+  err.classList.remove('hidden');
+}
+
+function clearNameError(){
+  const el = $('name-input'), err = $('name-err');
+  if(!el || !err) return;
+  el.setAttribute('aria-invalid', 'false');
+  err.classList.add('hidden');
+}
+
+/* بيتحقق من الاسم، بيقفل زرار البداية لو مش صالح، وبيوري السبب بعد ما يبدأ يكتب */
+function syncName(force){
+  const r = nameCheck($('name-input').value);
+  const btn = $('start-btn');
+  if(btn) btn.disabled = !r.ok || pool().length === 0;
+  if(r.ok) clearNameError();
+  else if(force || nameTouched || String($('name-input').value || '').trim()) showNameError(r.msg);
+  return r;
 }
 
 $('start-btn').onclick = () => {
-  const nm = $('name-input').value.replace(/\s+/g, ' ').trim();
-  if(!nm){ nameInvalid(true); $('name-input').focus(); return; }
-  nameInvalid(false);
+  const chk = nameCheck($('name-input').value);
+  if(!chk.ok){ nameTouched = true; showNameError(chk.msg); $('name-input').focus(); return; }
+  const nm = chk.name;
+  clearNameError();
   saveName(nm);
   const p = shuffle(pool());
   const n = Math.max(1, Math.min(selCount, p.length));
@@ -875,6 +916,7 @@ $('start-btn').onclick = () => {
     mode: modeSel, secs: secsPerQ, sub: subSel, subName: subName(subSel)
   };
   revealed = {};
+  whyOpen = {};
   startRun(false);
   save(); show('quiz'); renderQ();
 };
@@ -904,6 +946,7 @@ function renderQ(){
 
   const body = $('qbody');
   body.innerHTML = '';
+  const wb = whyBlock(q);
 
   if(q.s === 'tf' || q.s === 'mcq'){
     const opts = q.s === 'tf'
@@ -920,10 +963,12 @@ function renderQ(){
         state.ans[q.i] = { v: v };
         save();
         box.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o.dataset.v === String(v)));
+        if(wb) wb.classList.remove('hidden');
       };
       box.appendChild(b);
     });
     body.appendChild(box);
+    if(wb){ wb.classList.toggle('hidden', !isAnswered(q.i)); body.appendChild(wb); }
   } else {
     if(q.s === 'app' && q.r){
       const ul = document.createElement('ol');
@@ -971,10 +1016,12 @@ function renderQ(){
       ok.onclick = () => {
         state.ans[q.i] = { v:'right' }; save();
         ok.classList.add('sel'); no.classList.remove('sel');
+        if(wb) wb.classList.remove('hidden');
       };
       no.onclick = () => {
         state.ans[q.i] = { v:'wrong' }; save();
         no.classList.add('sel'); ok.classList.remove('sel');
+        if(wb) wb.classList.remove('hidden');
       };
       judge.appendChild(ok); judge.appendChild(no);
       body.appendChild(judge);
@@ -982,6 +1029,7 @@ function renderQ(){
       hint.className = 'hint';
       hint.textContent = 'قارن إجابتك بالإجابة النموذجية، وبعدين قول لنفسك: صح ولا غلط.';
       body.appendChild(hint);
+      if(wb){ wb.classList.toggle('hidden', !isAnswered(q.i)); body.appendChild(wb); }
     }
   }
 
@@ -991,6 +1039,26 @@ function renderQ(){
   $('prev-btn').disabled = state.i === 0;
   $('next-btn').textContent = state.i === total-1 ? 'اعرض النتيجة' : 'التالي';
   startTimer();
+}
+
+function whyBlock(q){
+  if(!q.e || state.mode === 'exam') return null;   // في الامتحان مفيش شرح قبل التسليم
+  const wrap = document.createElement('div');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ghost why-btn';
+  const box = document.createElement('div');
+  box.className = 'why' + (whyOpen[q.i] ? '' : ' hidden');
+  box.innerHTML = '<b>ليه دي الصح؟</b><span>' + esc(q.e) + '</span>';
+  btn.textContent = whyOpen[q.i] ? 'إخفاء الشرح' : 'اشرح ليه؟';
+  btn.onclick = () => {
+    whyOpen[q.i] = !whyOpen[q.i];
+    box.classList.toggle('hidden', !whyOpen[q.i]);
+    btn.textContent = whyOpen[q.i] ? 'إخفاء الشرح' : 'اشرح ليه؟';
+  };
+  wrap.appendChild(btn);
+  wrap.appendChild(box);
+  return wrap;
 }
 
 function modelHtml(q){
@@ -1119,6 +1187,7 @@ $('wrong-again-btn').onclick = () => {
     sub: state.sub, subName: state.subName
   };
   revealed = {};
+  whyOpen = {};
   runId = newRunId(); sentStart = true; sentFinish = false;
   save(); show('quiz'); renderQ();
 };
@@ -1127,13 +1196,14 @@ $('again-btn').onclick = () => {
   state.at = Date.now();
   if(state.mode === 'review') state.mode = 'practice';
   revealed = {};
+  whyOpen = {};
   startRun(true);            // نفس الشخص، جولة جديدة: من غير رسالة دخول تانية
   save(); show('quiz'); renderQ();
 };
 $('new-btn').onclick = () => {
   clearSave(); state = null;
   srcSel = 'all'; lecSel = null; typeSel = 'all'; selCount = 25; secOpen = false; capNote('');
-  nameInvalid(false);
+  clearNameError();
   buildSources(); buildSections(); buildTypes(); buildCount(); checkResume(); show('start');
 };
 
@@ -1154,6 +1224,7 @@ function checkResume(){
       mode: saved.mode === 'exam' ? 'exam' : 'practice', secs: Number(saved.secs) || secsPerQ,
       sub: saved.sub || 's1', subName: saved.subName || '' };
     revealed = {};
+    whyOpen = {};
     runId = newRunId(); sentStart = true; sentFinish = false;
     show('quiz'); renderQ();
   };
@@ -1225,7 +1296,11 @@ loadSubPref();
 buildSubjects();
 heroBadge();
 $('name-input').value = loadName();
-$('name-input').addEventListener('input', () => nameInvalid(false));
+$('name-input').addEventListener('input', () => { nameTouched = true; syncName(true); });
+$('name-input').addEventListener('blur', () => {
+  if($('name-input').value.trim()){ nameTouched = true; syncName(true); }
+});
+syncName(false);
 $('name-input').addEventListener('keydown', e => {
   if(e.key === 'Enter'){ e.preventDefault(); $('start-btn').click(); }
 });

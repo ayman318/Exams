@@ -1,8 +1,8 @@
 {
   "name": "scientific-research-quiz",
-  "version": "2.0.0",
+  "version": "4.1.0",
   "private": true,
-  "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram question intake and stats",
+  "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram bot with inline-button menu and Arabic command aliases, on-demand explanations and stats",
   "engines": { "node": ">=18" },
   "scripts": {
     "dev": "vercel dev"

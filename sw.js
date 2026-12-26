@@ -1,5 +1,5 @@
 /* كاش الموقع: بيخلي الاختبار يشتغل من غير نت بعد أول زيارة */
-const VERSION = 'srb-v4';
+const VERSION = 'srb-v5';
 
 const CORE = [
   '/',
@@ -9,7 +9,6 @@ const CORE = [
   '/manifest.webmanifest',
   '/leaderboard',
   '/stats',
-  '/howto',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'
