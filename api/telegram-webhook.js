@@ -91,11 +91,13 @@ async function homeView() {
   const lecture = await custom.getLecture();
   let paused = false;
   let online = 0;
+  let next = '';
   try { paused = await live.paused(); } catch (e) { paused = false; }
   try { online = await live.online(); } catch (e) { online = 0; }
+  try { next = await manage.chosenGroup(cur.id); } catch (e) { next = ''; }
   return menu.homeView({
     cur, added: counts[cur.id] || 0, subjectsCount: list.length, lecture,
-    paused: paused, online: online
+    paused: paused, online: online, next: next
   });
 }
 
@@ -210,14 +212,17 @@ async function undoConfirmView() {
   return menu.confirmUndoView(n);
 }
 
-function summaryText(res, skipped, errors, subj) {
+function summaryText(res, skipped, errors, subj, pickedGroup) {
   const lines = [];
   if (res.added && res.added.length) {
     const ids = res.added.map(q => q.i);
     lines.push('✅ <b>اتقبل ' + res.added.length + ' سؤال</b>');
     lines.push('المادة: <b>' + esc(subj.name) + '</b> (' + esc(subj.id) + ')');
     const lecs = [...new Set(res.added.map(q => q.l))];
-    if (lecs.length) lines.push('المحاضرة: ' + esc(lecs.slice(0, 3).join(' · ')));
+    if (lecs.length) {
+      lines.push('المجموعة: <b>' + esc(lecs.slice(0, 3).join(' · ')) + '</b>' +
+        (pickedGroup && lecs.length === 1 && lecs[0] === pickedGroup ? ' (اللي اخترتها)' : ''));
+    }
     lines.push('الأرقام: ' + Math.min.apply(null, ids) + ' → ' + Math.max.apply(null, ids));
     lines.push('هيظهروا في الموقع جوه مادة «' + esc(subj.name) + '» خلال ثانية.');
   } else {
@@ -255,11 +260,29 @@ async function storeQuestions(parsed, chatId, token) {
   }
   const picked = await resolveSubject(parsed);
   const subj = picked.subject;
-  const lec = parsed.lecture || parsed.lectures[0] || (await custom.getLecture()) || 'أسئلة جديدة';
+  // المجموعة اللي اختارها من «➕ إضافة أسئلة» بتتحط على الأسئلة اللي
+  // مفيهاش مجموعة صريحة. سطر # جوه الرسالة بيكسب عليها.
+  const chosen = await manage.chosenGroup(subj.id);
+  if (chosen) {
+    parsed.questions.forEach(q => {
+      if (!q.l || q.l === parse.DEFAULT_GROUP) q.l = chosen;
+    });
+  }
+  const lec = parsed.lecture || parsed.lectures[0] || chosen || (await custom.getLecture()) || parse.DEFAULT_GROUP;
   const res = await custom.addMany(parsed.questions, subj.id, lec);
-  let text = summaryText(res, res.skipped, parsed.errors, subj);
+  // الاختيار بيفضل لدفعة واحدة بس: بعد ما الأسئلة تنزل، بنشيله عشان
+  // مايتطبقش بالغلط على دفعة تانية بعد كده
+  if (chosen && res.added && res.added.length) {
+    try { await manage.clearAddGroup(); } catch (e) { /* مش حاجز */ }
+  }
+  let text = summaryText(res, res.skipped, parsed.errors, subj, chosen);
+  if (chosen && res.added && res.added.length) {
+    text += '\n\nالاختيار ده لدفعة واحدة. دفعة تانية؟ «➕ إضافة أسئلة» واختار نفس المجموعة (هتلاقيها معلّمة «الحالية»).';
+  }
   if (picked.created) text = '🆕 عملت مادة جديدة: <b>' + esc(subj.name) + '</b> (' + esc(subj.id) + ')\n' + text;
-  await reply(token, chatId, text, menu.kb([[menu.btn('📋 عرض الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]]));
+  const rows = [[menu.btn('📋 عرض الأسئلة', 'list:0'), menu.btn('➕ إضافة أسئلة', 'add')]];
+  rows.push([menu.btn('🏠 القائمة', 'home')]);
+  await reply(token, chatId, text, menu.kb(rows));
 }
 
 async function importDocument(token, msg, chatId) {
@@ -503,7 +526,37 @@ async function handleCallback(token, chatId, cb) {
 
     if (head === 'add') {
       await answer('');
-      await show(token, chatId, messageId, menu.addView(await subjects.current()));
+      const r = await manage.beginAddGroup(0);
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'agp') {
+      await answer('');
+      const r = await manage.beginAddGroup(Number(arg) || 0);
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'ag') {
+      const r = await manage.pickAddGroup(Number(arg));
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'agn') {
+      const r = await manage.beginAddGroupName();
+      await answer('');
+      await show(token, chatId, messageId, r.view);
+      return;
+    }
+
+    if (head === 'agd') {
+      const cur = await subjects.current();
+      await manage.setAddGroup(cur.id, parse.DEFAULT_GROUP);
+      await answer('');
+      await show(token, chatId, messageId, menu.addReadyView({ cur, name: parse.DEFAULT_GROUP }));
       return;
     }
 
@@ -815,8 +868,29 @@ module.exports = async function handler(req, res) {
         const pending = await manage.getPending();
         if (pending) {
           // فيه حقل مستني رد: الرسالة دي هي القيمة الجديدة
-          const r = await manage.applyText(pending, text);
-          await reply(token, chatId, r.view.text, r.view.keyboard);
+          // استثناء: لو البوت سأل عن اسم مجموعة والرسالة دي أسئلة فعلًا،
+          // مانخدش الأسئلة كلها كاسم. لو فيها سطر #، الأسئلة تنزل عادي.
+          if (pending.kind === 'addname') {
+            const probe = parse.parseText(text);
+            if (probe.questions.length) {
+              if (probe.lecture || (probe.lectures && probe.lectures.length)) {
+                await manage.clearPending();
+                await storeQuestions(probe, chatId, token);
+              } else {
+                await reply(token, chatId,
+                  'ده شكل أسئلة، مش اسم مجموعة.\n\n' +
+                  'اكتب اسم المجموعة لوحده في رسالة (سطر واحد)، وبعدها ابعت الأسئلة.\n' +
+                  'أو حط سطر <code># اسم المجموعة</code> فوق الأسئلة في نفس الرسالة.',
+                  menu.kb([[menu.btn('➕ إضافة أسئلة', 'add'), menu.btn('🏠 القائمة', 'home')]]));
+              }
+            } else {
+              const r = await manage.applyText(pending, text);
+              await reply(token, chatId, r.view.text, r.view.keyboard);
+            }
+          } else {
+            const r = await manage.applyText(pending, text);
+            await reply(token, chatId, r.view.text, r.view.keyboard);
+          }
         } else {
           await store.del(PENDING_KEY);   // أي رسالة عادية بتلغي حذف مستني تأكيد
           const parsed = parse.parseText(text);

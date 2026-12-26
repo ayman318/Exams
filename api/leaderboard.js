@@ -32,6 +32,10 @@ module.exports = async function handler(req, res) {
 
   try {
     const list = await subjects.list();
+    // اسم المادة من القايمة الحالية، مش النسخة القديمة اللي اتخزنت مع المحاولة،
+    // عشان تغيير اسم المادة يبان على المتصدرين على طول
+    const names = {};
+    list.forEach(s => { names[s.id] = s.name; });
     const key = want === 'all' ? store.KEY.lb : 'quiz:lb:' + want;
 
     const flat = await store.zrevrange(key, 0, limit - 1, true);
@@ -47,6 +51,7 @@ module.exports = async function handler(req, res) {
     out.entries = pairs.map((p, k) => {
       let e = {};
       try { e = JSON.parse((values && values[k]) || '{}'); } catch (err) { e = {}; }
+      const sid = e.sub || 's1';
       return {
         rank: k + 1,
         name: String(e.n || 'بدون اسم'),
@@ -57,8 +62,8 @@ module.exports = async function handler(req, res) {
         secs: Number(e.d || 0),
         at: e.at || null,
         source: e.src || '',
-        sub: e.sub || 's1',
-        subName: e.sn || ''
+        sub: sid,
+        subName: names[sid] || String(e.sn || '')
       };
     });
     out.count = out.entries.length;
