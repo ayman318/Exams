@@ -186,7 +186,7 @@ async function load(){
 
   let j;
   try{
-    const r = await fetch('/api/stats?subject=' + encodeURIComponent(subject), { headers: { 'Accept': 'application/json' } });
+    const r = await fetch('/api/stats?subject=' + encodeURIComponent(subject), { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
     j = await r.json();
   }catch(e){
     const msg = 'مش قادر أوصل للسيرفر. لو إنت أوفلاين، الإحصائيات بتحتاج نت.';

@@ -1,8 +1,8 @@
 {
   "name": "scientific-research-quiz",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "private": true,
-  "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram bot with inline-button menu and Arabic command aliases, on-demand explanations and stats",
+  "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram bot with inline-button menu and Arabic command aliases, on-demand explanations and stats; subjects and their questions can be deleted whole from the bot and restored in one tap",
   "engines": { "node": ">=18" },
   "scripts": {
     "dev": "vercel dev"

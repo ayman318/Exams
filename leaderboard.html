@@ -121,7 +121,7 @@ document.querySelectorAll('#tabs button').forEach(b => {
 
 function load(){
   $('list').innerHTML = '<div class="empty">بجيب النتائج…</div>';
-  fetch('/api/leaderboard?limit=100&subject=' + encodeURIComponent(subject), { headers: { 'Accept': 'application/json' } })
+  fetch('/api/leaderboard?limit=100&subject=' + encodeURIComponent(subject), { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
     .then(r => r.json())
     .then(j => {
       if(!j || j.ok !== true){

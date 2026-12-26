@@ -309,6 +309,13 @@ textarea:focus{border-color:var(--accent)}
       </span>
     </div>
 
+    <div class="card hidden" id="empty-card">
+      <div class="card-title">مفيش أسئلة دلوقتي</div>
+      <p class="muted" style="margin:0 0 6px">المواد اللي فيها أسئلة بس هي اللي بتظهر هنا.</p>
+      <p class="muted" style="font-size:13px;margin:0">لو كان فيه أسئلة قبل كده، حدّث الصفحة بعد شوية.</p>
+    </div>
+
+    <div id="start-form">
     <div class="card">
       <div class="card-title">اسمك <span class="cap">مطلوب</span></div>
       <label class="field" for="name-input">
@@ -374,6 +381,7 @@ textarea:focus{border-color:var(--accent)}
 
     <button class="primary big" id="start-btn">ابدأ الحل</button>
     <div class="foot">الأسئلة بالإنجليزي زي ما هي في المصدر · الواجهة عربي</div>
+    </div>
   </section>
 
   <!-- ============ PAUSED ============ -->
@@ -457,10 +465,11 @@ const SOURCES = [
 ];
 const SRC_LABEL = {d1:'بنك الدكتور', d2:'كويزات وميدتيرم', b:'الأسئلة اللي عملتها', tg:'الأسئلة الجديدة'};
 const SUBJECTS = (window.SUBJECTS || [{id:'s1', name:'Scientific Research'}]).map(s => ({id:s.id, name:s.name, builtin:s.builtin}));
+const DELETED = new Set();   // مواد اتحذفت من البوت: بتختفي هي وأسئلتها
 const BUILTIN_SUB = 's1';        // المادة الأولى: المصادر والمحاضرات فيها زي ما هي
 const NO_GROUP = 'أسئلة جديدة';  // نفس الافتراضي في lib/parse.js
 const SUB_KEY = 'srb_sub_v1';
-let subSel = SUBJECTS[0].id;
+let subSel = (SUBJECTS[0] || { id: '' }).id;
 const BY_ID = {};
 BANK.forEach(q => BY_ID[q.i] = q);
 
@@ -497,6 +506,12 @@ function isBuiltinSub(id){
   const s = SUBJECTS.find(x => x.id === (id || subSel));
   if(!s) return true;
   return s.builtin === true || s.id === BUILTIN_SUB;
+}
+/* مادة محذوفة من البوت: لا هي ولا أسئلتها بتظهر */
+function isDeletedSub(id){ return DELETED.has(String(id || '')); }
+/* المواد اللي بتتعرض: مش محذوفة، وفيها أسئلة فعلاً (مفيش «0 سؤال») */
+function visibleSubjects(){
+  return SUBJECTS.filter(s => !isDeletedSub(s.id) && BANK.some(q => subOf(q) === s.id));
 }
 /* أقسام المادة = أسماء المجموعات (#) اللي رفع بيها أسئلته، بالترتيب */
 function groupsOf(subId){
@@ -765,15 +780,23 @@ function loadSubPref(){
 function saveSubPref(){
   try{ localStorage.setItem(SUB_KEY, subSel); }catch(e){}
 }
+function setEmptyState(on){
+  const form = $('start-form'), card = $('empty-card');
+  if(form) form.classList.toggle('hidden', !!on);
+  if(card) card.classList.toggle('hidden', !on);
+  heroText();
+}
 function buildSubjects(){
   const card = $('subject-card');
   if(!card) return;
   const box = $('sub-chips');
   box.innerHTML = '';
-  if(SUBJECTS.length <= 1){ card.classList.add('hidden'); return; }
+  const list = visibleSubjects();
+  setEmptyState(!list.length);
+  if(list.length <= 1){ card.classList.add('hidden'); return; }
   card.classList.remove('hidden');
-  $('sub-cap').textContent = SUBJECTS.length + ' مواد';
-  SUBJECTS.forEach(s => {
+  $('sub-cap').textContent = list.length + ' مواد';
+  list.forEach(s => {
     const n = BANK.filter(q => subOf(q) === s.id).length;
     const b = document.createElement('button');
     b.className = 'chip src' + (subSel === s.id ? ' active' : '');
@@ -792,6 +815,11 @@ function buildSources(){
   const card = $('src-card');
   box.innerHTML = '';
   heroText();
+  if(!visibleSubjects().length){  // مفيش مواد خالص: مفيش كارت مصدر ولا أقسام
+    srcSel = 'all'; lecSel = null;
+    if(card) card.classList.add('hidden');
+    return;
+  }
   if(!isBuiltinSub()){            // مادة من عنده: مفيش مصادر خالص
     srcSel = 'all';
     if(card) card.classList.add('hidden');
@@ -820,6 +848,11 @@ function buildGroups(){
   const lecCard = $('lec-card');
   if(!card || !box) return;
   box.innerHTML = '';
+  if(!visibleSubjects().length){
+    card.classList.add('hidden');
+    if(lecCard) lecCard.classList.add('hidden');
+    return;
+  }
   if(isBuiltinSub()){
     card.classList.add('hidden');
     if(lecCard) lecCard.classList.remove('hidden');
@@ -868,6 +901,7 @@ $('sec-toggle').onclick = () => { secOpen = !secOpen; syncSec(); };
 function buildSections(){
   const box = $('lec-chips');
   box.innerHTML = '';
+  if(!visibleSubjects().length){ syncSec(); return; }
   if(!isBuiltinSub()){ syncSec(); return; }   // المواد بتاعته: الأقسام هي الفلتر، مش المحاضرات
   const groups = [];
   SOURCES.forEach(s => {
@@ -1420,6 +1454,8 @@ function checkResume(){
 /* ---------- boot ---------- */
 function heroBadge(){
   // البنك الأصلي بيعدّ كل أسئلة الموقع زي الأول، والمادة اللي عملها هو بتعدّ أسئلتها
+  const shown = visibleSubjects();
+  if(!shown.length){ $('hero-badge').textContent = 'مفيش أسئلة متاحة'; return; }
   const parts = [(isBuiltinSub() ? BANK.length : BANK.filter(inSubject).length) + ' سؤال'];
   if(isBuiltinSub()){
     const n = SOURCES.filter(s => s.k !== 'all' && srcPool(s.k).length > 0).length;
@@ -1428,8 +1464,9 @@ function heroBadge(){
     const g = groupsOf(subSel).length;
     if(g > 1) parts.push(g + ' أقسام');
   }
-  parts.push('4 أنواع');
-  if(SUBJECTS.length > 1) parts.unshift(SUBJECTS.length === 2 ? 'مادتين' : SUBJECTS.length + ' مواد');
+  const kinds = new Set(BANK.filter(inSubject).map(q => q.s));
+  if(kinds.size > 1) parts.push(kinds.size + ' أنواع');
+  if(shown.length > 1) parts.unshift(shown.length === 2 ? 'مادتين' : shown.length + ' مواد');
   $('hero-badge').textContent = parts.join(' · ');
 }
 
@@ -1437,15 +1474,54 @@ function heroBadge(){
 function heroText(){
   const el = $('hero-sub');
   if(!el) return;
+  if(!visibleSubjects().length){
+    el.textContent = 'مفيش أسئلة دلوقتي. أي أسئلة تضيفها من البوت هتظهر هنا على طول.';
+    return;
+  }
+  if(!isBuiltinSub() && groupsOf(subSel).length < 2){
+    el.textContent = 'اختار عدد الأسئلة ووضع الحل. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.';
+    return;
+  }
   el.textContent = isBuiltinSub()
     ? 'اختار المادة، وبعدين المصدر، ولو حبيت حدد محاضرة أو قسم، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.'
     : 'اختار القسم اللي عايز تحله (أو الكل)، واختار عدد الأسئلة. في الآخر هتشوف نتيجتك والأسئلة اللي غلطت فيها بالإجابات الصح.';
+}
+
+/* المواد المحذوفة: بنشيل كروتها وأسئلتها من الصفحة كلها.
+   التاريخ في المتصدرين والإحصائيات بيتقري من السيرفر، فبيفضل زي ما هو. */
+function applyDeletedSubjects(ids){
+  let changed = 0;
+  (ids || []).forEach(id => {
+    const k = String(id || '');
+    if(!k) return;
+    if(!DELETED.has(k)){ DELETED.add(k); changed++; }
+  });
+  if(!DELETED.size) return changed;
+  for(let i = BANK.length - 1; i >= 0; i--){
+    if(DELETED.has(subOf(BANK[i]))){ delete BY_ID[BANK[i].i]; BANK.splice(i, 1); changed++; }
+  }
+  for(let i = SUBJECTS.length - 1; i >= 0; i--){
+    if(DELETED.has(SUBJECTS[i].id)) SUBJECTS.splice(i, 1);
+  }
+  return changed;
+}
+
+/* المادة المختارة لازم تكون موجودة وفيها أسئلة، وإلا نرجع لأول مادة صالحة */
+function sanitizeSubSel(){
+  const list = visibleSubjects();
+  if(!list.length){
+    if(subSel){ subSel = ''; }
+    return false;
+  }
+  if(!list.some(s => s.id === subSel)){ subSel = list[0].id; saveSubPref(); return true; }
+  return false;
 }
 
 function mergeSubjects(list){
   let changed = 0;
   (list || []).forEach(x => {
     if(!x || !x.id) return;
+    if(isDeletedSub(x.id)) return;
     const hit = SUBJECTS.find(s => s.id === x.id);
     if(hit){
       // الاسم بيتحدّث كمان: تغيير اسم المادة من البوت لازم يبان هنا
@@ -1456,6 +1532,7 @@ function mergeSubjects(list){
     SUBJECTS.push({ id: x.id, name: x.name || x.id, builtin: x.builtin === true });
     changed++;
   });
+  if(!SUBJECTS.length) { if(subSel) subSel = ''; return changed; }
   if(!SUBJECTS.some(s => s.id === subSel)) subSel = SUBJECTS[0].id;
   return changed;
 }
@@ -1504,20 +1581,28 @@ function loadCustomQuestions(){
       if(!cached) { done(0); return; }
       mergeSubjects(cached.subjects);
       const added = mergeCustom(cached.questions);
-      done(added + applyOverrides(cached.overrides));
+      const ov = applyOverrides(cached.overrides);
+      const del = applyDeletedSubjects(cached.deleted);
+      sanitizeSubSel();
+      done(added + ov + del);
     };
     if(location.protocol === 'file:'){ useCache(); return; }
     let ctrl = null;
     try{ ctrl = new AbortController(); }catch(e){}
     const t = setTimeout(() => { if(ctrl) ctrl.abort(); useCache(); }, 3500);
-    fetch('/api/questions', ctrl ? { signal: ctrl.signal } : {})
+    // no-store: تعديلات البوت (حذف/إخفاء/تعديل) تبان على طول مش من كاش المتصفح
+    fetch('/api/questions', ctrl ? { signal: ctrl.signal, cache: 'no-store' } : { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(j => {
         clearTimeout(t);
         if(!j || !j.ok){ useCache(); return; }
-        try{ localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ts: Date.now(), questions: j.questions, subjects: j.subjects || [], overrides: j.overrides || {} })); }catch(e){}
+        try{ localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ts: Date.now(), questions: j.questions, subjects: j.subjects || [], overrides: j.overrides || {}, deleted: j.deleted || [] })); }catch(e){}
         mergeSubjects(j.subjects);
-        done(mergeCustom(j.questions) + applyOverrides(j.overrides));
+        const added = mergeCustom(j.questions);
+        const ov = applyOverrides(j.overrides);
+        const del = applyDeletedSubjects(j.deleted);
+        sanitizeSubSel();
+        done(added + ov + del);
       })
       .catch(() => { clearTimeout(t); useCache(); });
   });
