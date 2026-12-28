@@ -284,6 +284,27 @@ textarea:focus{border-color:var(--accent)}
 .verdict-line.no{color:var(--bad)}
 .board-note{font-size:13.5px;margin-top:12px;text-align:center;color:var(--muted)}
 .board-note a{color:var(--accent);font-weight:700}
+
+/* ---- المراجعة الذكية والتقرير ---- */
+.card.rev{border-color:var(--accent)}
+.rev-n{font-size:25px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin:2px 0 6px;font-variant-numeric:tabular-nums}
+.rev-n small{font-size:14px;font-weight:600;color:var(--muted);letter-spacing:0}
+.rev-note{font-size:13.5px;color:var(--muted);margin:0 0 12px}
+.rep-grid{display:flex;gap:10px;flex-wrap:wrap}
+.rep-box{flex:1 1 30%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.rep-box b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}
+.rep-box span{font-size:12.5px;color:var(--muted)}
+.rep-row{padding:11px 0;border-top:1px solid var(--line)}
+.rep-row:first-child{border-top:0;padding-top:0}
+.rep-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:14px}
+.rep-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:start}
+.rep-nums{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}
+.rep-nums b{color:var(--ink);font-weight:700}
+.tag.revtag{background:var(--accent);color:var(--accent-ink)}
+.rep-track{height:7px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px}
+.rep-track i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.rep-track i.lo{background:var(--bad)}
+.rep-track i.mid{background:#b45309}
 </style>
 </head>
 <body>
@@ -294,6 +315,7 @@ textarea:focus{border-color:var(--accent)}
     <nav class="topnav">
       <a href="leaderboard">المتصدرين</a>
       <a href="stats">الإحصائيات</a>
+      <a href="#" id="report-link">تقريري</a>
     </nav>
     <div class="hero">
       <span class="badge" id="hero-badge">280 سؤال</span>
@@ -307,6 +329,13 @@ textarea:focus{border-color:var(--accent)}
         <button id="resume-btn">كمّل</button>
         <button id="discard-btn" class="link">جديد</button>
       </span>
+    </div>
+
+    <div class="card rev hidden" id="review-card">
+      <div class="card-title">المراجعة الذكية <span class="cap" id="rev-cap"></span></div>
+      <div class="rev-n" id="rev-n"></div>
+      <p class="rev-note" id="rev-note"></p>
+      <button class="primary" id="review-btn">راجع اللي مستني</button>
     </div>
 
     <div class="card hidden" id="empty-card">
@@ -401,6 +430,7 @@ textarea:focus{border-color:var(--accent)}
       <button class="icon-btn" id="quit-btn" aria-label="إنهاء الاختبار">✕</button>
       <span class="qpos" id="qpos">سؤال 1 من 25</span>
       <span class="timer hidden" id="timer">00:00</span>
+      <span class="tag revtag hidden" id="qmode">مراجعة</span>
       <span class="tag" id="qtype">صح / خطأ</span>
     </div>
     <div class="bar"><i id="bar-fill"></i></div>
@@ -443,11 +473,43 @@ textarea:focus{border-color:var(--accent)}
     <div class="actions" id="wrong-again-row">
       <button class="primary" id="wrong-again-btn">امتحن نفسك في الغلط بس</button>
     </div>
+    <div class="hint" id="res-rev-note" style="text-align:center;margin-top:10px"></div>
+    <div class="actions" style="margin-top:10px">
+      <button class="ghost" id="report-btn">تقريري — أضعف الأقسام والمراجعة</button>
+    </div>
     <div class="actions" style="margin-top:10px">
       <button class="ghost" id="again-btn">أعد نفس الأسئلة</button>
       <button class="primary" id="new-btn">اختبار جديد</button>
     </div>
     <div class="board-note" id="board-note"></div>
+  </section>
+
+  <!-- ============ REPORT ============ -->
+  <section id="screen-report" class="screen">
+    <div class="card">
+      <div class="card-title">تقريري <span class="cap" id="rep-who"></span></div>
+      <div class="rep-grid">
+        <div class="rep-box"><b id="rep-acc">—</b><span>دقة الإجابة</span></div>
+        <div class="rep-box"><b id="rep-ans">—</b><span>سؤال اتحل</span></div>
+        <div class="rep-box"><b id="rep-rev">—</b><span>في المراجعة</span></div>
+      </div>
+      <p class="hint" id="rep-hint"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">أضعف ٣ أقسام <span class="cap" id="rep-cap"></span></div>
+      <div id="rep-list"></div>
+    </div>
+
+    <div class="card hidden" id="rep-rev-card">
+      <div class="card-title">المراجعة الذكية</div>
+      <p class="rev-note" id="rep-rev-note"></p>
+      <button class="primary" id="rep-rev-btn">راجع اللي مستني</button>
+    </div>
+
+    <div class="actions">
+      <button class="ghost" id="rep-back">رجوع للاختبار</button>
+    </div>
   </section>
 
 </div>
@@ -569,6 +631,31 @@ function isCorrect(q, a){
   return a.v === 'right';
 }
 function letter(i){ return ['a','b','c','d'][i]; }
+
+/* ترتيب الاختيارات في محاولة واحدة: العرض ← رقم الاختيار الأصلي.
+   الترتيب بيتخزن جوه المحاولة، فالسؤال لما ترجعله بيفضل بنفس الترتيب،
+   والإجابة اللي بتتسجل هي رقم الاختيار الأصلي زي ما الإحصائيات والمتصدرين متوقعين. */
+function optionOrder(q){
+  if(!state || !q || !q.o) return q ? q.o.map((_, k) => k) : [];
+  if(!state.order) state.order = {};
+  let ord = state.order[q.i];
+  const ok = Array.isArray(ord) && ord.length === q.o.length
+    && ord.every(k => typeof k === 'number' && k >= 0 && k < q.o.length)
+    && new Set(ord).size === q.o.length;
+  if(!ok){
+    ord = shuffle(q.o.map((_, k) => k));
+    state.order[q.i] = ord;
+    save();
+  }
+  return ord;
+}
+/* الحرف اللي الطالب شافه فعلاً للاختيار الصح (بعد التبديل) */
+function seenLetter(q, origIndex){
+  if(!q || !q.o) return letter(origIndex);
+  const ord = (state && state.order && state.order[q.i]) || q.o.map((_, k) => k);
+  const pos = ord.indexOf(origIndex);
+  return letter(pos > -1 ? pos : origIndex);
+}
 /* غلط؟ (مش جاوبت مش غلط) */
 function isWrongPick(q, a){
   if(!a) return false;
@@ -584,11 +671,218 @@ function save(){
     localStorage.setItem(KEY, JSON.stringify({
       ids: state.ids, i: state.i, ans: state.ans, note: state.note, src: state.src, lec: state.lec,
       type: state.type, name: state.name, at: state.at, mode: state.mode, secs: state.secs,
-      sub: state.sub, subName: state.subName
+      sub: state.sub, subName: state.subName, order: state.order || {}
     }));
   }catch(e){}
 }
 function clearSave(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+
+/* ---------- تقدّم الطالب على الجهاز: المراجعة الذكية والتقرير ---------- */
+const PROG_KEY = 'srb_prog_v1';
+const DAY = 86400000;
+const REV_STEPS = [1, 3, 7];    // بعد الغلطة، وبعد أول صح، وبعد تاني صح
+const REV_MASTER = 3;          // ٣ صح ورا بعض والسؤال بيخرج من المراجعة
+
+function nameKey(n){ return cleanName(n).toLowerCase(); }
+
+function progLoad(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(PROG_KEY) || 'null');
+    if(raw && raw.students && typeof raw.students === 'object') return raw;
+  }catch(e){}
+  return { v:1, students:{} };
+}
+function progSave(all){ try{ localStorage.setItem(PROG_KEY, JSON.stringify(all)); }catch(e){} }
+
+/* طالب واحد على الجهاز (الاسم اللي بيكتبه) */
+function stuRead(name){
+  const k = nameKey(name);
+  if(!k) return null;
+  return progLoad().students[k] || null;
+}
+function stuFresh(all, k){
+  let s = all.students[k];
+  if(!s || typeof s !== 'object') s = all.students[k] = {};
+  if(!s.sec || typeof s.sec !== 'object') s.sec = {};
+  if(!s.q || typeof s.q !== 'object') s.q = {};
+  if(typeof s.right !== 'number') s.right = 0;
+  if(typeof s.wrong !== 'number') s.wrong = 0;
+  return s;
+}
+
+/* الأسئلة اللي في المراجعة (كلها، ودي اللي مستنية دلوقتي) */
+function revQueue(s){
+  if(!s || !s.q) return [];
+  const out = [];
+  Object.keys(s.q).forEach(id => {
+    const e = s.q[id];
+    if(!e || !BY_ID[id]) return;
+    out.push({ id: id, due: Number(e.due) || 0, s: Number(e.s) || 0 });
+  });
+  return out;
+}
+function revDue(s){
+  const now = Date.now();
+  return revQueue(s).filter(e => e.due <= now).sort((a, b) => a.due - b.due).map(e => e.id);
+}
+function revSoon(s){
+  const q = revQueue(s);
+  if(!q.length) return 0;
+  return q.reduce((a, b) => Math.min(a, b.due), Infinity);
+}
+function secCount(n){
+  if(n === 1) return 'قسم واحد';
+  if(n === 2) return 'قسمين';
+  return n <= 10 ? n + ' أقسام' : n + ' قسم';
+}
+function fmtDue(ts){
+  if(!ts || !isFinite(ts)) return 'بعد شوية';
+  const d = ts - Date.now();
+  if(d <= 60000) return 'دلوقتي';
+  const days = Math.round(d / DAY);
+  if(days <= 1) return 'بكرة';
+  if(days === 2) return 'بعد يومين';
+  if(days <= 10) return 'بعد ' + days + ' أيام';
+  const dt = new Date(ts);
+  return 'يوم ' + dt.getDate() + '/' + (dt.getMonth() + 1);
+}
+
+/* بيتنادى مرة واحدة عند نهاية المحاولة: بيحدّث تقرير الطالب ومراجعته.
+   الإجابة بتتسجل برقم الاختيار الأصلي، فالغلوط والصح مايتأثروش بالتبديل. */
+function recordAttempt(){
+  const out = { queued: 0, right: 0, wrong: 0 };
+  if(!state || state.recorded) return out;
+  state.recorded = true;
+  const k = nameKey(state.name);
+  if(!k) return out;
+  const all = progLoad();
+  const s = stuFresh(all, k);
+  const now = Date.now();
+  const inReview = state.mode === 'review';
+  state.ids.forEach(id => {
+    const q = BY_ID[id];
+    if(!q || !isAnswered(id)) return;
+    const ok = isCorrect(q, state.ans[id]);
+    const l = q.l || NO_GROUP;
+    const h = s.sec[l] || (s.sec[l] = { r: 0, w: 0 });
+    if(ok){ h.r = (h.r || 0) + 1; s.right++; out.right++; }
+    else { h.w = (h.w || 0) + 1; s.wrong++; out.wrong++; }
+    if(!ok){
+      s.q[id] = { s: 0, due: now + REV_STEPS[0] * DAY, w: ((s.q[id] && s.q[id].w) || 0) + 1 };
+      out.queued++;
+    } else if(inReview && s.q[id]){
+      const e = s.q[id];
+      e.s = (Number(e.s) || 0) + 1;
+      if(e.s >= REV_MASTER) delete s.q[id];
+      else e.due = now + REV_STEPS[e.s] * DAY;
+    }
+  });
+  s.at = now;
+  const keys = Object.keys(all.students);
+  if(keys.length > 12){
+    keys.sort((a, b) => (all.students[b].at || 0) - (all.students[a].at || 0))
+      .slice(12).forEach(x => { delete all.students[x]; });
+  }
+  progSave(all);
+  return out;
+}
+
+/* الاسم الحالي: اللي في الخانة، وإلا آخر اسم محفوظ */
+function currentName(){
+  const el = $('name-input');
+  const typed = cleanName(el ? el.value : '');
+  return typed || cleanName(loadName() || '');
+}
+
+/* كارت المراجعة في الصفحة الأولى */
+function buildReviewCard(){
+  const card = $('review-card');
+  if(!card) return;
+  const nm = currentName();
+  const s = nm ? stuRead(nm) : null;
+  const queue = revQueue(s);
+  const due = revDue(s);
+  if(!queue.length){ card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  $('rev-cap').textContent = nm;
+  if(due.length){
+    $('rev-n').innerHTML = due.length + ' <small>سؤال مستني المراجعة دلوقتي</small>';
+    $('rev-note').textContent = queue.length > due.length
+      ? 'وفيه ' + (queue.length - due.length) + ' كمان هيرجعوا بعدين. الأسئلة اللي غلطت فيها بترجعلك بعد يوم، وبعدها ٣ أيام، وبعدها أسبوع — لحد ما تجيبها صح ٣ مرات ورا بعض.'
+      : 'الأسئلة اللي غلطت فيها بترجعلك بعد يوم، وبعدها ٣ أيام، وبعدها أسبوع — لحد ما تجيبها صح ٣ مرات ورا بعض.';
+  } else {
+    $('rev-n').innerHTML = queue.length + ' <small>سؤال في المراجعة، مفيش حاجة مستنية النهاردة</small>';
+    $('rev-note').textContent = 'أقرب واحد هيرجع ' + fmtDue(revSoon(s)) + '. الأسئلة اللي غلطت فيها بترجعلك بعد يوم، وبعدها ٣ أيام، وبعدها أسبوع — لحد ما تجيبها صح ٣ مرات ورا بعض.';
+  }
+  const btn = $('review-btn');
+  btn.classList.toggle('hidden', due.length === 0);
+  btn.textContent = 'راجع اللي مستني (' + due.length + ')';
+}
+
+/* جلسة مراجعة على الأسئلة المستنية بس، وبتتسجل زي أي تدريب (مش امتحان) */
+function startReviewSession(){
+  const nm = currentName();
+  const s = nm ? stuRead(nm) : null;
+  const ids = revDue(s).filter(id => BY_ID[id]);
+  if(!ids.length){ buildReviewCard(); return; }
+  state = {
+    ids: shuffle(ids.slice()), i: 0, ans: {}, note: {}, left: {}, locked: {}, order: {},
+    src: 'all', lec: '', type: 'all', name: nm, at: Date.now(),
+    mode: 'review', secs: secsPerQ, sub: subSel, subName: subName(subSel)
+  };
+  revealed = {};
+  whyOpen = {};
+  runId = newRunId(); sentStart = true; sentFinish = false;
+  save(); show('quiz'); renderQ();
+}
+
+/* شاشة التقرير: دقة الطالب، أضعف ٣ أقسام، وحجم المراجعة */
+function buildReport(){
+  const nm = currentName();
+  const s = nm ? stuRead(nm) : null;
+  $('rep-who').textContent = nm || '';
+  const right = s ? (s.right || 0) : 0;
+  const wrong = s ? (s.wrong || 0) : 0;
+  const answered = right + wrong;
+  const acc = answered ? Math.round(right / answered * 100) : null;
+  const queue = revQueue(s);
+  const due = revDue(s);
+  $('rep-acc').textContent = acc == null ? '—' : acc + '%';
+  $('rep-ans').textContent = answered || '—';
+  $('rep-rev').textContent = queue.length || '—';
+  $('rep-hint').textContent = !nm
+    ? 'اكتب اسمك في الصفحة الأولى، والتقرير هيتبني على اللي بتحله على الجهاز ده.'
+    : (answered
+      ? 'الأرقام دي من اللي حلته على الجهاز ده باسم «' + nm + '».'
+      : 'لسه مفيش إجابات مسجلة على الجهاز ده باسم «' + nm + '».');
+
+  const rows = s && s.sec ? Object.keys(s.sec).map(l => ({ l: l, r: (s.sec[l] || {}).r || 0, w: (s.sec[l] || {}).w || 0 }))
+    .filter(x => x.r + x.w > 0) : [];
+  rows.sort((a, b) => (a.r / (a.r + a.w)) - (b.r / (b.r + b.w)) || (b.w - a.w));
+  const top = rows.slice(0, 3);
+  $('rep-cap').textContent = rows.length > 3 ? 'من ' + secCount(rows.length) : (rows.length < 3 ? secCount(rows.length) : '');
+  $('rep-list').innerHTML = top.length ? top.map(x => {
+    const tot = x.r + x.w, p = Math.round(x.r / tot * 100);
+    const cls = p < 50 ? 'lo' : (p < 75 ? 'mid' : '');
+    return '<div class="rep-row"><div class="rep-top"><span class="rep-name">' + esc(x.l) + '</span>'
+      + '<span class="rep-nums"><b>' + p + '%</b> · ' + x.r + ' من ' + tot + '</span></div>'
+      + '<div class="rep-track"><i class="' + cls + '" style="width:' + p + '%"></i></div></div>';
+  }).join('') : '<p class="muted" style="margin:0">حلّ أي اختبار، وبعدها هنا هتشوف أضعف ٣ أقسام عندك.';
+
+  const rc = $('rep-rev-card');
+  if(queue.length){
+    rc.classList.remove('hidden');
+    $('rep-rev-note').textContent = due.length
+      ? 'عندك ' + due.length + ' سؤال مستني المراجعة دلوقتي' + (queue.length > due.length ? '، و' + (queue.length - due.length) + ' كمان هيرجعوا بعدين.' : '.')
+      : 'عندك ' + queue.length + ' سؤال في المراجعة، وأقرب واحد هيرجع ' + fmtDue(revSoon(s)) + '.';
+    $('rep-rev-btn').classList.toggle('hidden', due.length === 0);
+    $('rep-rev-btn').textContent = 'راجع اللي مستني (' + due.length + ')';
+  } else {
+    rc.classList.add('hidden');
+  }
+}
+function showReport(){ buildReport(); show('report'); }
+
 
 /* ---------- reporting: bot notification (best effort, never blocks) ---------- */
 const REPORT_URL = '/api/report';
@@ -969,10 +1263,10 @@ function buildTypes(){
   box.innerHTML = '';
   TYPE_FILTERS.forEach(t => {
     const n = c[t.k] || 0;
+    if(n === 0 && t.k !== 'all') return;   // نوع مفيهوش ولا سؤال: الكارت بتاعه مش بيظهر خالص
     const b = document.createElement('button');
     b.className = 'chip' + (typeSel === t.k ? ' active' : '');
     b.innerHTML = esc(t.label) + '<small>' + n + '</small>';
-    if(n === 0){ b.disabled = true; }
     b.onclick = () => {
       if(n === 0 || typeSel === t.k) return;
       typeSel = t.k;
@@ -1081,7 +1375,7 @@ function beginQuiz(nm){
   const p = shuffle(pool());
   const n = Math.max(1, Math.min(selCount, p.length));
   state = {
-    ids: p.slice(0, n).map(q => q.i), i: 0, ans: {}, note: {}, left: {}, locked: {},
+    ids: p.slice(0, n).map(q => q.i), i: 0, ans: {}, note: {}, left: {}, locked: {}, order: {},
     src: srcSel, lec: lecSel, type: typeSel, name: nm, at: Date.now(),
     mode: modeSel, secs: secsPerQ, sub: subSel, subName: subName(subSel)
   };
@@ -1114,6 +1408,8 @@ function renderQ(){
   const total = state.ids.length;
   $('qpos').textContent = 'سؤال ' + (state.i+1) + ' من ' + total;
   $('qtype').textContent = TYPE_LABEL[q.s];
+  const qm = $('qmode');
+  if(qm) qm.classList.toggle('hidden', state.mode !== 'review');
   $('qlec').textContent = q.l;
   $('bar-fill').style.width = ((state.i+1)/total*100) + '%';
 
@@ -1135,9 +1431,10 @@ function renderQ(){
   const wb = whyBlock(q);
 
   if(q.s === 'tf' || q.s === 'mcq'){
+    // الاختيارات بتتقلب في كل محاولة، والترتيب بيتحفظ جوّه المحاولة نفسها
     const opts = q.s === 'tf'
-      ? [['T','True'],['F','False']]
-      : q.o.map((t,k) => [k, t]);
+      ? [{ v:'T', key:'T', text:'True' }, { v:'F', key:'F', text:'False' }]
+      : optionOrder(q).map((orig, pos) => ({ v: orig, key: letter(pos), text: q.o[orig] }));
     const practice = state.mode !== 'exam';
     const ans0 = state.ans[q.i];
     const picked = ans0 && (ans0.v === 'T' || ans0.v === 'F' || typeof ans0.v === 'number') ? String(ans0.v) : null;
@@ -1145,16 +1442,17 @@ function renderQ(){
 
     const box = document.createElement('div');
     box.className = 'opts';
-    opts.forEach(([v, text]) => {
+    opts.forEach(o => {
+      const v = o.v;
       const b = document.createElement('button');
       const chosen = picked === String(v);
       b.className = 'opt' + (chosen ? (practice ? (rightPick ? ' right' : ' wrong') : ' sel') : '');
       b.dataset.v = String(v);
-      b.innerHTML = '<span class="k">' + (q.s === 'tf' ? v : letter(v)) + '</span><span class="t">' + esc(text) + '</span>';
+      b.innerHTML = '<span class="k">' + esc(o.key) + '</span><span class="t">' + esc(o.text) + '</span>';
       if(practice && picked != null) b.disabled = true;   // أول اختيار بيثبت في التدريب
       b.onclick = () => {
         if(practice && isAnswered(q.i)) return;           // اتقفل بعد أول اختيار
-        state.ans[q.i] = { v: v };
+        state.ans[q.i] = { v: v, k: o.key };
         save();
         if(!practice){
           box.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o.dataset.v === String(v)));
@@ -1304,14 +1602,18 @@ $('quit-btn').onclick = () => {
 
 document.addEventListener('keydown', e => {
   if(!$('screen-quiz').classList.contains('active') || !state) return;
+  // الشات مفتوح أو الطالب بيكتب: الحروف والأسهم بتاعة الاختصارات مالهاش لازمة
+  if(document.body.classList.contains('srb-chat-open')) return;
+  if(e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
   const q = BY_ID[state.ids[state.i]];
   if(e.key === 'ArrowLeft'){ $('next-btn').click(); }
   else if(e.key === 'ArrowRight'){ if(!$('prev-btn').disabled) $('prev-btn').click(); }
   else if(q.s === 'tf' || q.s === 'mcq'){
-    const map = q.s === 'tf' ? {'1':'T','2':'F','t':'T','f':'F'} : {'1':0,'2':1,'3':2,'4':3,'a':0,'b':1,'c':2,'d':3};
+    // الحروف والأرقام بتختار بالترتيب اللي الطالب شايفه، مش برقم الاختيار الأصلي
+    const map = q.s === 'tf' ? {'1':0,'2':1,'t':0,'f':1} : {'1':0,'2':1,'3':2,'4':3,'a':0,'b':1,'c':2,'d':3};
     const k = map[e.key.toLowerCase()];
     if(k !== undefined){
-      const btn = [...document.querySelectorAll('#qbody .opt')].find(o => o.dataset.v === String(k));
+      const btn = document.querySelectorAll('#qbody .opt')[k];
       if(btn) btn.click();
     }
   }
@@ -1319,6 +1621,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- results ---------- */
 function finish(){
+  const rec = recordAttempt();
   let right = 0, wrong = 0, blank = 0;
   state.ids.forEach(id => {
     const q = BY_ID[id];
@@ -1349,10 +1652,15 @@ function finish(){
   $('tab-all').textContent = 'كل الأسئلة (' + total + ')';
   setTab(wrongIds.length ? 'wrong' : 'all');
   $('wrong-again-row').classList.toggle('hidden', wrongIds.length === 0);
+  const rn = $('res-rev-note');
+  if(rn) rn.textContent = rec && rec.queued
+    ? (rec.queued + (rec.queued === 1 ? ' سؤال دخل' : ' أسئلة دخلوا') + ' المراجعة الذكية — هيرجعولك بعد يوم.')
+    : '';
   $('board-note').textContent = '';
   stopTimer();
   clearSave();
   show('result');
+  buildReviewCard();
   reportFinish(right, total, pct);
 }
 
@@ -1368,8 +1676,8 @@ function reviewHtml(ids){
       const mine = a ? a.v : null;
       let mineTxt = '—';
       if(q.s === 'tf' && (mine === 'T' || mine === 'F')) mineTxt = mine === 'T' ? 'True' : 'False';
-      if(q.s === 'mcq' && typeof mine === 'number') mineTxt = letter(mine) + '. ' + q.o[mine];
-      const correctTxt = q.s === 'tf' ? (q.a === 'T' ? 'True' : 'False') : letter(q.a) + '. ' + q.o[q.a];
+      if(q.s === 'mcq' && typeof mine === 'number') mineTxt = (a && a.k ? a.k : letter(mine)) + '. ' + q.o[mine];
+      const correctTxt = q.s === 'tf' ? (q.a === 'T' ? 'True' : 'False') : seenLetter(q, q.a) + '. ' + q.o[q.a];
       lines = '<div class="rv-line">إجابتك: <span class="v">' + esc(mineTxt) + '</span></div>'
             + '<div class="rv-line correct">الصح: <span class="v">' + esc(correctTxt) + '</span></div>';
     } else {
@@ -1402,7 +1710,7 @@ $('wrong-again-btn').onclick = () => {
   if(!ids.length) return;
   const nm = state.name, src = state.src, lec = state.lec, type = state.type;
   state = {
-    ids: shuffle(ids.slice()), i: 0, ans: {}, note: {}, left: {}, locked: {},
+    ids: shuffle(ids.slice()), i: 0, ans: {}, note: {}, left: {}, locked: {}, order: {},
     src: src, lec: lec, type: type, name: nm, at: Date.now(), mode: 'review', secs: secsPerQ,
     sub: state.sub, subName: state.subName
   };
@@ -1413,6 +1721,7 @@ $('wrong-again-btn').onclick = () => {
 };
 $('again-btn').onclick = () => {
   state.i = 0; state.ans = {}; state.note = {}; state.left = {}; state.locked = {};
+  state.order = {}; state.recorded = false;
   state.at = Date.now();
   if(state.mode === 'review') state.mode = 'practice';
   revealed = {};
@@ -1438,10 +1747,11 @@ function checkResume(){
   b.classList.remove('hidden');
   $('resume-btn').onclick = () => {
     state = { ids: saved.ids, i: saved.i || 0, ans: saved.ans || {}, note: saved.note || {},
-      left: {}, locked: {},
+      left: {}, locked: {}, order: saved.order || {},
       src: saved.src || 'all', lec: saved.lec || null, type: saved.type || 'all',
       name: saved.name || loadName() || 'مش محدد', at: saved.at || Date.now(),
-      mode: saved.mode === 'exam' ? 'exam' : 'practice', secs: Number(saved.secs) || secsPerQ,
+      mode: saved.mode === 'exam' ? 'exam' : (saved.mode === 'review' ? 'review' : 'practice'),
+      secs: Number(saved.secs) || secsPerQ,
       sub: saved.sub || 's1', subName: saved.subName || '' };
     revealed = {};
     whyOpen = {};
@@ -1628,9 +1938,18 @@ buildGroups();
 buildTypes();
 buildCount();
 checkResume();
+buildReviewCard();
+
+/* ---------- التقرير والمراجعة: الروابط والأزرار ---------- */
+$('report-link').onclick = e => { e.preventDefault(); showReport(); };
+$('report-btn').onclick = showReport;
+$('rep-back').onclick = () => { buildReviewCard(); show('start'); };
+$('review-btn').onclick = startReviewSession;
+$('rep-rev-btn').onclick = startReviewSession;
+$('name-input').addEventListener('change', buildReviewCard);
 
 loadCustomQuestions().then(n => {
-  if(!n && SUBJECTS.length < 2) return;
+  if(!n && SUBJECTS.length < 2) { buildReviewCard(); return; }
   buildSubjects();
   heroBadge();
   buildSources();
@@ -1638,6 +1957,7 @@ loadCustomQuestions().then(n => {
   buildGroups();
   buildTypes();
   buildCount();
+  buildReviewCard();
 });
 
 /* ---------- حالة الموقع (متوقف؟) + نبضة «مين موجود دلوقتي» ---------- */
@@ -1712,6 +2032,48 @@ if('serviceWorker' in navigator && location.protocol !== 'file:'){
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 }
+
+/* ---------- سياق السؤال لمساعد المذاكرة ---------- */
+/* chat.js بينادي الدالة دي عشان المساعد يعرف الطالب واقف على أنهي سؤال،
+   وإيه الاختيارات اللي شايفها، وإيه الإجابة الصح وشرح البنك. */
+window.srbChatContext = function(){
+  try{
+    if(!state || !$('screen-quiz').classList.contains('active')) return null;
+    const q = BY_ID[state.ids[state.i]];
+    if(!q) return null;
+    const a = state.ans[q.i];
+    const ctx = {
+      type: TYPE_LABEL[q.s] || '',
+      lecture: q.l || '',
+      position: 'سؤال ' + (state.i + 1) + ' من ' + state.ids.length,
+      question: q.q || '',
+      options: null,
+      correct: '',
+      explanation: q.e || '',
+      model: '',
+      picked: '',
+      verdict: ''
+    };
+    if(q.s === 'tf'){
+      ctx.options = ['True', 'False'];
+      ctx.correct = q.a === 'T' ? 'True' : 'False';
+      if(a && (a.v === 'T' || a.v === 'F')) ctx.picked = a.v === 'T' ? 'True' : 'False';
+    } else if(q.s === 'mcq' && q.o){
+      const ord = optionOrder(q);
+      ctx.options = ord.map((orig, pos) => letter(pos) + ') ' + q.o[orig]);
+      ctx.correct = seenLetter(q, q.a) + ') ' + q.o[q.a];
+      if(a && typeof a.v === 'number' && q.o[a.v] != null) ctx.picked = (a.k ? a.k : letter(a.v)) + ') ' + q.o[a.v];
+    } else {
+      if(q.s === 'list' && q.m) ctx.model = q.m.join(' / ');
+      else if(q.m) ctx.model = q.m.map(x => x[0] + ': ' + x[1]).join(' / ');
+      if(a && a.v === 'right') ctx.picked = 'قال إنه عرفها';
+      if(a && a.v === 'wrong') ctx.picked = 'قال إنه مش عارفها';
+    }
+    if(a) ctx.verdict = isCorrect(q, a) ? 'right' : 'wrong';
+    return ctx;
+  }catch(e){ return null; }
+};
 </script>
+<script src="chat.js"></script>
 </body>
 </html>

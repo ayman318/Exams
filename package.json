@@ -1,9 +1,11 @@
 {
   "name": "scientific-research-quiz",
-  "version": "5.3.0",
+  "version": "5.5.0",
   "private": true,
-  "description": "Quiz bank for nursing scientific research: leaderboard, exam mode, wrong-answer review, PWA, Telegram bot with inline-button menu and Arabic command aliases, on-demand explanations and stats; subjects and their questions can be deleted whole from the bot and restored in one tap",
-  "engines": { "node": ">=18" },
+  "description": "Quiz bank for nursing scientific research: shuffled MCQ options, client-side smart review (1/3/7-day spaced repetition), per-student report, leaderboard, exam mode, wrong-answer review, PWA, Telegram bot with inline-button menu and Arabic command aliases, on-demand explanations and stats, plus an on-screen AI study tutor (Gemini) that explains questions without generating new ones",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "vercel dev"
   }

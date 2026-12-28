@@ -1,10 +1,11 @@
 /* كاش الموقع: بيخلي الاختبار يشتغل من غير نت بعد أول زيارة */
-const VERSION = 'srb-v10';
+const VERSION = 'srb-v12';
 
 const CORE = [
   '/',
   '/index.html',
   '/questions.js',
+  '/chat.js',
   '/ui.css',
   '/manifest.webmanifest',
   '/leaderboard',
