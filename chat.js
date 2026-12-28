@@ -37,7 +37,13 @@
       ['اشرحلي السؤال ده', 'اشرحلي السؤال اللي أنا واقف عليه ده.'],
       ['ليه الإجابة دي صح؟', 'ليه الإجابة الصح هي دي؟ اشرحلي ببساطة.'],
       ['ترجملي المصطلحات', 'ترجملي مصطلحات السؤال ده للعربي واشرح كل واحد.']
-    ]
+    ],
+    nudgeHello: 'محتاج حاجة؟ اسألني',
+    nudgeWrong: 'مش فاهم؟ اسألني',
+    nudgeClose: 'إغلاق',
+    askWrong: 'اشرحلي ليه إجابتي غلط',
+    askResult: 'عايز أفهم الغلطات اللي عملتها',
+    ctxResult: 'المساعد شايف نتيجتك'
   };
 
   var state = {
@@ -82,6 +88,15 @@
     '#srb-fab svg{width:19px;height:19px;flex-shrink:0}',
     '#srb-fab .srb-dot{width:7px;height:7px;border-radius:50%;background:var(--accent-ink);opacity:.85}',
     'body.srb-chat-open #srb-fab{display:none}',
+    /* في شاشة الاختبار بنحجز شريط فاضي تحت لزرار المساعد،
+     فالمحتوى بيمشي جوّه مساحة بتخلص فوقه — يعني الزرار مش بيغطي أي اختيار ولا «التالي» مهما عملت سكرول */
+    'body.srb-chat-on.srb-quiz #screen-quiz{position:fixed;top:0;left:0;right:0;',
+    ' bottom:calc(74px + env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;',
+    ' overscroll-behavior:contain;padding:calc(16px + env(safe-area-inset-top)) 14px 18px}',
+    'body.srb-chat-on.srb-quiz #screen-quiz>*{max-width:660px;margin-inline:auto}',
+    'body.srb-chat-on.srb-quiz::after{content:"";position:fixed;left:0;right:0;bottom:0;',
+    ' height:calc(74px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);',
+    ' z-index:2990;pointer-events:none}',
     '#srb-panel{position:fixed;left:0;right:0;bottom:0;z-index:3001;display:none;flex-direction:column;',
     ' background:var(--card);color:var(--ink);border:1px solid var(--line);border-bottom:0;',
     ' border-radius:20px 20px 0 0;box-shadow:0 -8px 40px -12px rgba(16,24,32,.45);',
@@ -139,11 +154,44 @@
     ' font:inherit;font-size:14px;font-weight:800;padding:12px 15px;cursor:pointer;min-height:44px}',
     '.srb-composer button:disabled{opacity:.45;cursor:default}',
     '.srb-foot{padding:0 14px 10px;font-size:11.5px;color:var(--muted);text-align:center}',
+    /* نبضة خفيفة حوالين الزرار العائم: بتلفت النظر من غير ما تزن */
+    '#srb-fab::after{content:"";position:absolute;inset:0;border-radius:999px;border:2px solid var(--accent);',
+    ' opacity:0;pointer-events:none;animation:srb-ring 3.6s ease-out infinite}',
+    '@keyframes srb-ring{0%{transform:scale(1);opacity:.45}45%{transform:scale(1.22);opacity:0}100%{transform:scale(1.22);opacity:0}}',
+    'body.srb-chat-open #srb-fab::after,body.srb-quiet #srb-fab::after{animation:none;opacity:0}',
+    '#srb-fab.srb-glow{animation:srb-glow 1.6s ease-out 2}',
+    '@keyframes srb-glow{0%,100%{box-shadow:0 6px 20px -6px rgba(16,24,32,.45)}',
+    ' 45%{box-shadow:0 0 0 9px color-mix(in srgb, var(--accent) 26%, transparent),0 6px 20px -6px rgba(16,24,32,.45)}}',
+    /* فقاعة صغيرة جنب الزرار */
+    '#srb-nudge{position:fixed;left:14px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:2999;display:none;',
+    ' align-items:flex-start;gap:6px;max-width:min(248px,calc(100vw - 28px));background:var(--card);color:var(--ink);',
+    ' border:1px solid var(--line);border-radius:14px;padding:9px 11px;font:inherit;font-size:13.5px;font-weight:600;',
+    ' line-height:1.5;box-shadow:0 10px 26px -14px rgba(16,24,32,.5);cursor:pointer;text-align:start}',
+    '#srb-nudge.on{display:flex;animation:srb-pop .26s cubic-bezier(.2,.8,.2,1) both}',
+    '@keyframes srb-pop{from{opacity:0;transform:translateY(6px) scale(.95)}to{opacity:1;transform:none}}',
+    '#srb-nudge .srb-nt{flex:1;min-width:0}',
+    '#srb-nudge .srb-nx{flex-shrink:0;width:20px;height:20px;border-radius:50%;border:0;background:transparent;',
+    ' color:var(--muted);font:inherit;font-size:13px;line-height:1;padding:0;cursor:pointer}',
+    '#srb-nudge .srb-nx:hover{color:var(--ink)}',
+    '#srb-nudge::after{content:"";position:absolute;bottom:-6px;left:24px;width:11px;height:11px;background:var(--card);',
+    ' border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}',
+    'body.srb-chat-open #srb-nudge{display:none!important}',
+    /* نسخة الفقاعة اللي بتتحط جوّه الكارت لما الفاضي جنب الزرار مايكفيش */
+    '.srb-nudge-inline{display:flex;align-items:center;gap:8px;margin-top:10px;padding:9px 12px;border-radius:12px;',
+    ' background:var(--accent-soft);color:var(--accent);border:1px solid color-mix(in srgb, var(--accent) 24%, transparent);',
+    ' font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;text-align:start}',
+    '.srb-nudge-inline svg{width:16px;height:16px;flex-shrink:0}',
+    '@media (prefers-reduced-motion: reduce){',
+    ' #srb-fab::after{animation:none;opacity:0}',
+    ' #srb-fab.srb-glow{animation:none;box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent),0 6px 20px -6px rgba(16,24,32,.45)}',
+    ' #srb-nudge.on{animation:none}.srb-nudge-inline{animation:none}',
+    '}',
     '@media (min-width:720px){',
     ' #srb-panel{left:18px;right:auto;bottom:calc(84px + env(safe-area-inset-bottom));width:392px;',
     '  border:1px solid var(--line);border-radius:18px;height:min(70vh,600px);box-shadow:var(--shadow)}',
     ' .srb-composer{padding-bottom:10px}',
     ' #srb-fab{left:18px}',
+    ' #srb-nudge{left:18px}',
     '}'
   ].join('\n');
 
@@ -186,12 +234,21 @@
     + '</div>'
     + '<div class="srb-foot">' + T.foot + '</div>';
 
+  var nudgeEl = document.createElement('div');
+  nudgeEl.id = 'srb-nudge';
+  nudgeEl.setAttribute('role', 'note');
+  nudgeEl.innerHTML = '<span class="srb-nt" id="srb-nudge-t"></span>'
+    + '<button class="srb-nx" id="srb-nudge-x" type="button" aria-label="' + T.nudgeClose + '">✕</button>';
+
   function mount() {
     if (!document.body) return;
     document.body.appendChild(fab);
     document.body.appendChild(panel);
+    document.body.appendChild(nudgeEl);
     document.body.classList.add('srb-chat-on');
     wire();
+    wireNudge();
+    maybeHello();
   }
 
   var log, input, sendBtn, subEl, ctxEl, ctxText, chipsEl;
@@ -298,7 +355,7 @@
 
   function paintChips() {
     var ctx = context();
-    var list = ctx ? T.chipsCtx : T.chips;
+    var list = ctx && ctx.question ? T.chipsCtx : T.chips;
     chipsEl.innerHTML = '';
     if (state.msgs.length) return;    // أول ما المحادثة تبدأ، الاقتراحات بتتشال
     if (chipsEl.parentNode !== log) log.appendChild(chipsEl);
@@ -321,6 +378,11 @@
       ctxEl.classList.add('on');
       ctxText.textContent = T.ctxStrip + (ctx.verdict === 'wrong' ? ' ' + T.ctxWrong : '');
       subEl.textContent = T.subCtx;
+    } else if (ctx && ctx.summary) {
+      // جوّه صفحة النتيجة: المساعد شايف الدرجة والأسئلة اللي غلط فيها
+      ctxEl.classList.add('on');
+      ctxText.textContent = T.ctxResult;
+      subEl.textContent = T.subCtx;
     } else {
       ctxEl.classList.remove('on');
       subEl.textContent = state.left != null ? T.left(state.left) : T.sub;
@@ -334,8 +396,9 @@
     sendBtn.textContent = on ? '…' : T.send;
   }
 
-  function open() {
+  function open(prefill) {
     if (state.open) { input.focus(); return; }
+    hideNudge();
     state.open = true;
     document.body.classList.add('srb-chat-open');
     fab.setAttribute('aria-expanded', 'true');
@@ -344,7 +407,14 @@
       bubble('bot', T.welcome);
       state.welcomed = true;
     }
-    paintChips();
+    if (prefill) {
+      // اقتراح جاهز: الطالب يبعته بضغطة واحدة، مش بيتبعت لوحده
+      chipsEl.innerHTML = '';
+      input.value = String(prefill);
+      input.dispatchEvent(new Event('input'));
+    } else {
+      paintChips();
+    }
     setTimeout(function () {
       if (window.matchMedia && window.matchMedia('(min-width:720px)').matches) input.focus();
       log.scrollTop = log.scrollHeight;
@@ -408,6 +478,123 @@
       setBusy(false);
     });
   }
+
+  /* ---------- الفقاعات اللي بتلفت النظر للمساعد ---------- */
+  var NUDGE_KEY = 'srb_chat_nudge_v1';
+  var BLOCK_SEL = '#start-btn,#next-btn,#prev-btn,.opt,textarea,input';
+  var nudgeTimer = null;
+  var nudgePrefill = '';
+  var inlineEl = null;
+  var glowTimer = null;
+
+  function quiet() {
+    return document.body.classList.contains('srb-quiet');
+  }
+
+  /* بيتأكد إن الفقاعة مش فوق زرار إجابة ولا زرار البداية ولا التالي */
+  function overlaps(rect) {
+    var els = document.querySelectorAll(BLOCK_SEL);
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (nudgeEl.contains(el)) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (r.bottom <= 0 || r.top >= (window.innerHeight || 0)) continue;
+      if (r.left < rect.right && r.right > rect.left && r.top < rect.bottom && r.bottom > rect.top) return true;
+    }
+    return false;
+  }
+
+  function hideNudge() {
+    clearTimeout(nudgeTimer);
+    nudgeTimer = null;
+    nudgeEl.classList.remove('on');
+    nudgeEl.style.bottom = '';
+    if (inlineEl && inlineEl.parentNode) inlineEl.parentNode.removeChild(inlineEl);
+    inlineEl = null;
+  }
+
+  /* نسخة جوّه الكارت: بتتحط جنب سطر «إجابة غلط» لما الفاضي جنب الزرار مايكفيش */
+  function showInline(text, prefill) {
+    var host = document.querySelector('#qbody .verdict-line.no');
+    if (!host || !host.parentNode) return false;
+    nudgeEl.classList.remove('on');
+    if (inlineEl && inlineEl.parentNode) inlineEl.parentNode.removeChild(inlineEl);
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'srb-nudge-inline';
+    el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.6 9.6 0 0 1-3.3-.6L3 21l1.7-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/></svg>'
+      + '<span></span>';
+    el.querySelector('span').textContent = text;
+    el.addEventListener('click', function () {
+      hideNudge();
+      open(prefill || '');
+    });
+    host.parentNode.insertBefore(el, host.nextSibling);
+    inlineEl = el;
+    return true;
+  }
+
+  function showNudge(text, prefill, ms, inlineIfBlocked) {
+    if (!document.body || state.open || quiet()) return false;
+    hideNudge();
+    nudgePrefill = prefill || '';
+    document.getElementById('srb-nudge-t').textContent = text;
+    nudgeEl.classList.add('on');
+    if (overlaps(nudgeEl.getBoundingClientRect())) {
+      nudgeEl.classList.remove('on');
+      if (inlineIfBlocked) return showInline(text, prefill);
+      return false;
+    }
+    if (ms) nudgeTimer = setTimeout(hideNudge, ms);
+    return true;
+  }
+
+  function wireNudge() {
+    nudgeEl.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'srb-nudge-x') return;
+      var pf = nudgePrefill;
+      hideNudge();
+      open(pf);
+    });
+    document.getElementById('srb-nudge-x').addEventListener('click', function (e) {
+      e.stopPropagation();
+      hideNudge();
+    });
+  }
+
+  /* أول زيارة للجهاز: فقاعة صغيرة مرة واحدة بس */
+  function maybeHello() {
+    var seen = false;
+    try { seen = !!localStorage.getItem(NUDGE_KEY); } catch (e) { seen = false; }
+    if (seen) return;
+    setTimeout(function () {
+      if (state.open || quiet()) return;
+      var shown = showNudge(T.nudgeHello, '', 9000, false);
+      if (shown) { try { localStorage.setItem(NUDGE_KEY, String(Date.now())); } catch (e) {} }
+    }, 1500);
+  }
+
+  /* الزرار بتاع المساعد بيتوهج لحظة */
+  function glow() {
+    fab.classList.remove('srb-glow');
+    void fab.offsetWidth;          // عشان الحركة تبدأ من الأول لو اتكررت
+    fab.classList.add('srb-glow');
+    clearTimeout(glowTimer);
+    glowTimer = setTimeout(function () { fab.classList.remove('srb-glow'); }, 3400);
+  }
+
+  /* ---------- اللي الصفحة بتنادي عليه ---------- */
+  window.srbChatAsk = function (text) { open(text || T.askResult); };
+  window.srbChatHideNudge = function () { hideNudge(); };
+
+  window.srbChatNudge = function (kind) {
+    if (kind !== 'wrong') return;
+    glow();
+    showNudge(T.nudgeWrong, T.askWrong, 9000, true);
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount);
