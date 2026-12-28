@@ -25,6 +25,7 @@ const purge = require('../lib/purge.js');
 const menu = require('../lib/menu.js');
 const manage = require('../lib/manage.js');
 const live = require('../lib/live.js');
+const ai = require('../lib/ai.js');
 const { webhookSecret } = require('../lib/secret.js');
 
 const API = 'https://api.telegram.org';
@@ -1112,6 +1113,65 @@ async function handleCallback(token, chatId, cb) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  المساعد الذكي — لصاحب الموقع بس                                   */
+/* ------------------------------------------------------------------ */
+
+/* رسالة عادية ولا محاولة إضافة أسئلة؟
+   أي علامة من علامات الصيغة (# محاضرة، @ مادة، Q:، ANS:، WHY:، أو سطرين
+   اختيارات زي A) B)) بتخليها محاولة إضافة. غير كده بتروح للمساعد. */
+function looksLikeQuestions(text, parsed) {
+  if (parsed && parsed.questions && parsed.questions.length) return true;
+  const lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
+  let opts = 0;
+  for (const l of lines) {
+    if (/^(q|question|س|سؤال|السؤال)\s*[:：.)\-]/i.test(l)) return true;
+    if (/^(ans|answer|الإجابة|الاجابة|جواب|الجواب)\s*[:：.)\-]/i.test(l)) return true;
+    if (/^(why|explain|explanation|شرح|الشرح|التفسير)\s*[:：.)\-]/i.test(l)) return true;
+    if (/^#/.test(l) || /^@/.test(l)) return true;
+    if (/^([a-hA-H]|[أ-ي])\s*[).:：\-]\s*\S/.test(l)) opts++;
+  }
+  return opts >= 2;
+}
+
+/* صورة سريعة من الموقع تتحط للمساعد كبيانات */
+async function siteSnapshot() {
+  const out = {};
+  try {
+    const cur = await subjects.current();
+    out.subject = cur && cur.name;
+    try { out.total = (await anyq.visible(cur.id)).length; } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ }
+  try { out.subjects = (await subjects.list()).length; } catch (e) { /* ignore */ }
+  try { out.online = await live.online(); } catch (e) { /* ignore */ }
+  try { out.paused = await live.paused(); } catch (e) { /* ignore */ }
+  return out;
+}
+
+/* بيرد على رسالة عادية من المدير. أي فشل = سطر عربي واضح، ومفيش رسالة إنجليزي. */
+async function askAI(token, chatId, text) {
+  if (!ai.configured()) {
+    await reply(token, chatId, ai.MESSAGES.no_key);
+    await handleCommand(token, chatId, '/help');
+    return;
+  }
+  if (String(text).length > ai.MAX_IN) {
+    await reply(token, chatId, ai.MESSAGES.long);
+    return;
+  }
+  let ctx = null;
+  try { ctx = await siteSnapshot(); } catch (e) { ctx = null; }
+  const out = await ai.ask(text, ctx);
+  if (!out.ok) {
+    await reply(token, chatId, ai.MESSAGES[out.code] || ai.MESSAGES.busy);
+    return;
+  }
+  let body = String(out.text || '').trim();
+  if (!body) { await reply(token, chatId, ai.MESSAGES.empty); return; }
+  if (body.length > 3500) body = body.slice(0, 3480).trim() + '…';
+  await reply(token, chatId, esc(body));
+}
+
+/* ------------------------------------------------------------------ */
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -1224,7 +1284,12 @@ module.exports = async function handler(req, res) {
         } else {
           await store.del(PENDING_KEY);   // أي رسالة عادية بتلغي حذف مستني تأكيد
           const parsed = parse.parseText(text);
-          await storeQuestions(parsed, chatId, token);
+          if (looksLikeQuestions(text, parsed)) {
+            await storeQuestions(parsed, chatId, token);
+          } else {
+            // مش أمر ومش أسئلة: المساعد الذكي بيرد (للأدمن بس، اللي وصل هنا أصلاً)
+            await askAI(token, chatId, text);
+          }
         }
       }
     }
