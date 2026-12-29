@@ -26,6 +26,7 @@ const menu = require('../lib/menu.js');
 const manage = require('../lib/manage.js');
 const live = require('../lib/live.js');
 const ai = require('../lib/ai.js');
+const act = require('../lib/act.js');
 const { webhookSecret } = require('../lib/secret.js');
 
 const API = 'https://api.telegram.org';
@@ -355,6 +356,25 @@ async function deleteQuestion(id) {
 }
 
 async function undoBatch() {
+  // الأحدث: حذف اتسجل في DEL_SNAP ولا دفعة إضافة؟ اللي أحدث هو اللي يترجع.
+  let del = null;
+  try { del = JSON.parse((await store.get(act.DEL_SNAP_KEY)) || 'null'); } catch (e) { del = null; }
+  if (del && Array.isArray(del.items) && del.items.length) {
+    let batchAt = 0;
+    try {
+      const b = JSON.parse((await store.get(store.KEY.batch)) || 'null');
+      const m = b && /^b([0-9a-z]+)$/.exec(String(b.id || ''));
+      if (m) batchAt = parseInt(m[1], 36) || 0;
+    } catch (e) { batchAt = 0; }
+    if (Number(del.at || 0) > batchAt) {
+      const back = await custom.restoreMany(del.items);
+      try { await anyq.unhideMany(del.hid || []); } catch (e) { /* نكمل */ }
+      await store.del(act.DEL_SNAP_KEY);
+      return menu.noticeView('↩️ رجعت <b>' + menu.countLabel(back) + '</b> اتحذفوا آخر مرة.', [
+        [menu.btn('📋 الأسئلة', 'list:0'), menu.btn('🏠 القائمة', 'home')]
+      ]);
+    }
+  }
   const r = await custom.undo();
   if (!r) {
     return menu.noticeView('مفيش دفعة أخيرة مسجلة.\nتقدر تحذف سؤال برقمه من «🗑️ حذف سؤال».', [
@@ -475,6 +495,11 @@ async function storeQuestions(parsed, chatId, token) {
   }
   // المجموعة اللي اختارها من «➕ إضافة أسئلة» بتتحط على الأسئلة اللي
   // مفيهاش مجموعة صريحة. سطر # جوه الرسالة بيكسب عليها.
+  if (parsed.forceGroup) {
+    parsed.questions.forEach(q => {
+      if (!q.l || q.l === parse.DEFAULT_GROUP) q.l = parsed.forceGroup;
+    });
+  }
   const chosen = await manage.chosenGroup(subj.id);
   if (chosen) {
     parsed.questions.forEach(q => {
@@ -498,7 +523,7 @@ async function storeQuestions(parsed, chatId, token) {
   await reply(token, chatId, text, menu.kb(rows));
 }
 
-async function importDocument(token, msg, chatId) {
+async function importDocument(token, msg, chatId, opts) {
   const doc = msg.document;
   const name = String(doc.file_name || 'file');
   const ext = (name.split('.').pop() || '').toLowerCase();
@@ -510,12 +535,31 @@ async function importDocument(token, msg, chatId) {
     await reply(token, chatId, 'الملف كبير أوي (الحد 300 كيلو). قسّمه على ملفين.');
     return;
   }
+  await act.rememberFile(doc.file_id, name);
   const info = await tg(token, 'getFile', { file_id: doc.file_id });
   const r = await fetch(API + '/file/bot' + token + '/' + info.file_path, { signal: AbortSignal.timeout(9000) });
   if (!r.ok) throw new Error('download_failed');
   const text = await r.text();
   const parsed = ext === 'json' ? parse.parseJSONQuestions(text) : parse.parseText(text);
+  // من الكابشن: «ارفع مادة باسم Scientific Thinking»
+  if (opts && opts.subject) parsed.subject = String(opts.subject).slice(0, 60);
+  if (opts && opts.group) parsed.forceGroup = String(opts.group).slice(0, 80);
   await storeQuestions(parsed, chatId, token);
+}
+
+/* يرفع آخر ملف اتبعت (لأداة import_file) */
+async function importLastFile(token, chatId, args) {
+  const rec = await act.lastFile();
+  if (!rec) {
+    return menu.noticeView('مفيش ملف قريب أرفعه. ابعت الملف الأول (JSON أو نص)، وبعدها قوللي ينزل فين.', [
+      [menu.btn('➕ إضافة أسئلة', 'add'), menu.btn('🏠 القائمة', 'home')]
+    ]);
+  }
+  await importDocument(token, { document: { file_id: rec.id, file_name: rec.name } }, chatId, {
+    subject: (args && args.subject) || '',
+    group: (args && args.group) || ''
+  });
+  return null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -674,6 +718,7 @@ async function handleCommand(token, chatId, text) {
 
   if (cmd === 'cancel') {
     await store.del(PENDING_KEY);
+    try { await act.clearPending(); } catch (e) { /* نكمل */ }
     const v = await homeView();
     v.text = 'اتلغى الحذف. مفيش حاجة اتشالت.\n\n' + v.text;
     await reply(token, chatId, v.text, v.keyboard);
@@ -984,6 +1029,19 @@ async function handleCallback(token, chatId, cb) {
       return;
     }
 
+    if (head === 'aidelok' || head === 'aidelno') {
+      await answer('');
+      if (head === 'aidelno') {
+        await act.clearPending();
+        await show(token, chatId, messageId, menu.noticeView('تمام، مفيش حاجة اتشالت.'));
+        return;
+      }
+      const p = await act.getPending();
+      const view = p ? await act.runDelete(p) : menu.noticeView('مفيش حذف مستني تأكيد.');
+      await show(token, chatId, messageId, view);
+      return;
+    }
+
     if (head === 'undo') {
       await answer('');
       await show(token, chatId, messageId, await undoConfirmView());
@@ -1147,6 +1205,15 @@ async function siteSnapshot() {
   return out;
 }
 
+/* الأدوات اللي المساعد بيستخدمها عشان ينفّذ: كلها دوال موجودة أصلاً فوق. */
+function aiIO(token, chatId) {
+  return {
+    importFile: args => importLastFile(token, chatId, args),
+    undo: () => undoBatch(),
+    deleteSubject: id => deleteSubject(id)
+  };
+}
+
 /* بيرد على رسالة عادية من المدير. أي فشل = سطر عربي واضح، ومفيش رسالة إنجليزي. */
 async function askAI(token, chatId, text) {
   if (!ai.configured()) {
@@ -1160,9 +1227,26 @@ async function askAI(token, chatId, text) {
   }
   let ctx = null;
   try { ctx = await siteSnapshot(); } catch (e) { ctx = null; }
-  const out = await ai.ask(text, ctx);
+  const out = await ai.plan(text, ctx);
   if (!out.ok) {
+    // لو نداء الأدوات نفسه فشل (موديل مش بيقبل tools مثلًا)، نرد نص عادي
+    if (out.code === 'blocked' || out.code === 'busy' || out.code === 'empty') {
+      try {
+        const plain = await ai.ask(text, ctx);
+        if (plain.ok && plain.text) { await reply(token, chatId, esc(String(plain.text).slice(0, 3500))); return; }
+      } catch (e) { /* نكمل برسالة الخطأ */ }
+    }
     await reply(token, chatId, ai.MESSAGES[out.code] || ai.MESSAGES.busy);
+    return;
+  }
+  if (out.call) {
+    let v = null;
+    try {
+      v = await act.run(out.call, aiIO(token, chatId));
+    } catch (e) {
+      v = menu.noticeView('حصلت مشكلة وأنا بنفّذ الطلب. جرّب تاني، أو استخدم الأمر من /help.');
+    }
+    if (v && v.text) await reply(token, chatId, v.text, v.keyboard);
     return;
   }
   let body = String(out.text || '').trim();
@@ -1246,7 +1330,18 @@ module.exports = async function handler(req, res) {
 
   try {
     if (msg.document) {
-      await importDocument(token, msg, chatId);
+      let opts = null;
+      const cap = String(msg.caption || '').trim();
+      if (cap && ai.configured()) {
+        let ctx = null;
+        try { ctx = await siteSnapshot(); } catch (e) { ctx = null; }
+        const out = await ai.plan(cap, ctx);
+        if (out.ok && out.call && (out.call.name === 'import_file' || out.call.name === 'set_subject')) {
+          const a = out.call.args || {};
+          opts = { subject: String(a.subject || a.name || ''), group: String(a.group || '') };
+        }
+      }
+      await importDocument(token, msg, chatId, opts);
     } else if (msg.text) {
       const text = String(msg.text);
       if (text.length > MAX_TEXT) {
@@ -1255,6 +1350,12 @@ module.exports = async function handler(req, res) {
         await manage.clearPending();
         await handleCommand(token, chatId, text);
       } else {
+        const conf = await act.confirm(text, aiIO(token, chatId));
+        if (conf.handled) {
+          await reply(token, chatId, conf.view.text, conf.view.keyboard);
+          res.status(200).json({ ok: true });
+          return;
+        }
         const pending = await manage.getPending();
         if (pending) {
           // فيه حقل مستني رد: الرسالة دي هي القيمة الجديدة
